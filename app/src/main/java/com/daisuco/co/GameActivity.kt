@@ -49,8 +49,10 @@ class GameActivity : Activity(), GameController.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gameType = intent.getIntExtra("game", 0)
-        difficulty = intent.getIntExtra("diff", 2)
-        playerColor = intent.getIntExtra("color", 0)
+        difficulty = intent.getIntExtra("diff", 1)
+        // Mỗi trận RANDOM quân Trắng/Đỏ hoặc Đen (Home không truyền màu)
+        playerColor = if (intent.hasExtra("color")) intent.getIntExtra("color", 0)
+                      else java.util.Random().nextInt(2)
         SoundFx.enabled = Prefs.soundOn
 
         buildUi()

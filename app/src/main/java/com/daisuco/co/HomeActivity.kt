@@ -94,19 +94,17 @@ class HomeActivity : Activity() {
             XqC.rp(XqC.K), XqC.bp(XqC.K)
         ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
 
-        // Dòng trạng thái kho học
-        val learn = Ui.text(this, learnText(), 12, Ui.GOLD_DIM, serif = true)
-        learn.gravity = Gravity.CENTER
-        learn.tag = "learnline"
-        col.addView(learn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16).toInt() })
-
-        // Chân trang
+        // Chân trang: kiểm tra cập nhật + phiên bản
         val foot = LinearLayout(this)
         foot.orientation = LinearLayout.HORIZONTAL
         foot.gravity = Gravity.CENTER_VERTICAL
-        val settingsBtn = Ui.ghostButton(this, "⚙  Cài đặt")
-        settingsBtn.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
-        foot.addView(settingsBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        val updateBtn = Ui.goldButton(this, "⬇  Kiểm tra cập nhật")
+        updateBtn.setOnClickListener {
+            SoundFx.play(SoundFx.SELECT)
+            Toast.makeText(this, "Đang kiểm tra…", Toast.LENGTH_SHORT).show()
+            checkUpdate(auto = false)
+        }
+        foot.addView(updateBtn, LinearLayout.LayoutParams(0, -2, 1.6f))
         val ver = Ui.text(this, "v${BuildConfig.VERSION_NAME}", 12, Ui.TEXT_DIM, serif = true)
         ver.gravity = Gravity.CENTER
         foot.addView(ver, LinearLayout.LayoutParams(0, -2, 1f))
@@ -208,15 +206,12 @@ class HomeActivity : Activity() {
             val st = Prefs.statsAll(type)
             v.text = "Thắng ${st.first}  •  Hòa ${st.second}  •  Thua ${st.third}"
         }
-        val learn = root.findViewWithTag<View>("learnline") as? TextView
-        learn?.text = learnText()
     }
 
     // ---------------- Dialog thiết lập ván (2 cấp độ) ----------------
     private fun showSetupDialog(gameType: Int, title: String) {
         val dp = { v: Int -> Ui.dp(this, v) }
         var selectedDiff = 0
-        var selectedSide = 0
 
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
@@ -232,14 +227,10 @@ class HomeActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10).toInt() })
 
         val chips = arrayOfNulls<Button>(2)
-        val descs = arrayOf(
-            "Máy nhẹ tay — bạn thắng ~50%",
-            "Máy thật lực — bạn chỉ thắng ~10–15%"
-        )
         for (i in 0..1) {
             val b = Button(this, null, 0)
-            b.text = "${Strength.diffName(i)}   —   ${descs[i]}"
-            b.textSize = 13f
+            b.text = Strength.diffName(i)
+            b.textSize = 16f
             b.setAllCaps(false)
             b.typeface = Typeface.create(Ui.SERIF, Typeface.BOLD)
             b.setTextColor(Ui.INK)
@@ -255,29 +246,9 @@ class HomeActivity : Activity() {
         chips[0]?.background = chipBg(true)
         chips[1]?.background = chipBg(false)
 
-        box.addView(Ui.text(this, "BẠN  CẦM  QUÂN", 11, Ui.INK_SOFT, true),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14).toInt() })
-        val sideRow = LinearLayout(this)
-        val sideButtons = arrayOfNulls<Button>(2)
-        val sideNames = if (gameType == 0) arrayOf("⚪ Trắng (đi trước)", "⚫ Đen") else arrayOf("🔴 Đỏ (đi trước)", "⚫ Đen")
-        for (i in 0..1) {
-            val b = Button(this, null, 0)
-            b.text = sideNames[i]
-            b.textSize = 13f
-            b.setAllCaps(false)
-            b.typeface = Typeface.create(Ui.SERIF, Typeface.BOLD)
-            b.setPadding(dp(8).toInt(), dp(10).toInt(), dp(8).toInt(), dp(10).toInt())
-            b.setTextColor(Ui.INK)
-            b.setOnClickListener {
-                selectedSide = i
-                for (j in 0..1) sideButtons[j]?.background = sideBg(j == selectedSide)
-            }
-            sideButtons[i] = b
-            sideRow.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6).toInt() })
-        }
-        sideButtons[0]?.background = sideBg(true)
-        sideButtons[1]?.background = sideBg(false)
-        box.addView(sideRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
+        // Quân của bạn được random mỗi trận (Trắng/Đỏ hoặc Đen)
+        val note = Ui.text(this, "🎲  Quân của bạn sẽ được random mỗi trận", 12, Ui.INK_SOFT, serif = true)
+        box.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14).toInt() })
 
         val start = Ui.goldButton(this, "⚔   BẮT   ĐẦU")
         box.addView(start, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18).toInt() })
@@ -292,7 +263,6 @@ class HomeActivity : Activity() {
             val it = Intent(this, GameActivity::class.java)
                 .putExtra("game", gameType)
                 .putExtra("diff", selectedDiff)
-                .putExtra("color", selectedSide)
             startActivity(it)
         }
     }
@@ -311,6 +281,7 @@ class HomeActivity : Activity() {
     }
 
     private fun sideBg(selected: Boolean): android.graphics.drawable.GradientDrawable = chipBg(selected)
+
 
     // ---------------- Cập nhật ----------------
     private fun checkUpdate(auto: Boolean) {
