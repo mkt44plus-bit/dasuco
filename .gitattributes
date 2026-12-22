@@ -1,0 +1,14 @@
+# Chuẩn hóa line endings — bắt buộc để CI Linux chạy được
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.java text
+*.kt text
+*.kts text
+*.xml text
+*.yml text
+*.md text
+*.jks binary
+*.png binary
+*.apk binary
