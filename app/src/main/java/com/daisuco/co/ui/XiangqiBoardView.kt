@@ -68,21 +68,43 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
 
     override fun drawBoardSurface(canvas: Canvas) {
         val c = cellSize()
-        // Nền gỗ với gradient
+        // Nền gỗ ấm
         woodPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, measuredHeight.toFloat(),
-            0xFFEFCF9F.toInt(), 0xFFDFB57C.toInt(), android.graphics.Shader.TileMode.CLAMP
+            0xFFF2D6A2.toInt(), 0xFFDFB57C.toInt(), android.graphics.Shader.TileMode.CLAMP
         )
         val panel = Path().apply {
             addRoundRect(c * 0.08f, c * 0.08f, measuredWidth - c * 0.08f, measuredHeight - c * 0.08f,
                 c * 0.18f, c * 0.18f, Path.Direction.CW)
         }
         canvas.drawPath(panel, woodPaint)
+        // VÂN GỖ DỌC: các sọc lượn nhẹ, sáng/tối xen kẽ (cố định, không nhấp nháy)
+        canvas.save()
+        canvas.clipPath(panel)
+        val grainDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x15925F2B.toInt() }
+        val grainLight = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x18FFFFFF.toInt() }
+        val nGrain = 14
+        for (i in 0 until nGrain) {
+            val fx = (i + 0.5f) / nGrain
+            val x0 = measuredWidth * fx + kotlin.math.sin(i * 1.7f) * c * 0.15f
+            val gp = Path()
+            gp.moveTo(x0, 0f)
+            val seg = measuredHeight / 5f
+            for (k in 1..5) {
+                val xm = x0 + kotlin.math.sin(i * 2.3f + k * 1.1f) * c * 0.22f
+                val ym = seg * (k - 0.5f)
+                val xe = x0 + kotlin.math.sin(i * 1.7f + k * 0.9f) * c * 0.15f
+                gp.quadTo(xm, ym, xe, seg * k)
+            }
+            grainDark.strokeWidth = c * (0.05f + 0.03f * (i % 3))
+            if (i % 2 == 0) canvas.drawPath(gp, grainDark) else canvas.drawPath(gp, grainLight)
+        }
+        canvas.restore()
         // Bóng đổ nhẹ viền
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x33000000; strokeWidth = c * 0.05f }
         canvas.drawPath(panel, shadow)
 
-        linePaint.strokeWidth = c * 0.025f
+        linePaint.strokeWidth = c * 0.03f
         // 9 đường ngang
         for (r in 0 until ROWS) {
             val a = pt(0, r); val b = pt(COLS - 1, r)
@@ -100,11 +122,16 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
                 canvas.drawLine(a2[0], a2[1], b2[0], b2[1], linePaint)
             }
         }
-        // Khung viền ngoài (cách lưới nửa ô nhỏ)
-        borderPaint.strokeWidth = c * 0.05f
+        // Khung viền kép: dải nâu đậm + đường vàng mảnh bên trong
+        borderPaint.strokeWidth = c * 0.09f
+        borderPaint.color = 0x8C6B4A26.toInt()
         val m = c * 0.09f
         val a = pt(0, 0); val b = pt(COLS - 1, ROWS - 1)
         canvas.drawRect(a[0] - m, a[1] - m, b[0] + m, b[1] + m, borderPaint)
+        borderPaint.strokeWidth = c * 0.018f
+        borderPaint.color = 0xFFC79A55.toInt()
+        val m2 = m - c * 0.035f
+        canvas.drawRect(a[0] - m2, a[1] - m2, b[0] + m2, b[1] + m2, borderPaint)
         // Chéo cung tướng
         for (side in intArrayOf(0, 7)) {
             val p1 = pt(3, side); val p2 = pt(5, side + 2)
@@ -129,11 +156,31 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
                 canvas.drawLine(cx, cy, cx, cy + sy * g, markPaint)
             }
         }
-        // Chữ sông
+        // Dải sông: dải sáng mờ ngang + hai đường chỉ mảnh
+        val riverTop = pt(0, 4)[1] + c * 0.18f
+        val riverBot = pt(0, 5)[1] - c * 0.18f
+        val riverBand = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x3DFFF6D8.toInt() }
+        canvas.drawRect(a[0] + c * 0.05f, riverTop, b[0] - c * 0.05f, riverBot, riverBand)
+        val riverLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = c * 0.02f; color = 0x59C79A55.toInt()
+        }
+        canvas.drawLine(a[0] + c * 0.05f, riverTop, b[0] - c * 0.05f, riverTop, riverLine)
+        canvas.drawLine(a[0] + c * 0.05f, riverBot, b[0] - c * 0.05f, riverBot, riverLine)
+        // Chữ sông + hoa văn ◆ hai bên
         riverPaint.textSize = c * 0.52f
-        val riverY = (pt(0, 4)[1] + pt(0, 5)[1]) / 2f + c * 0.17f
+        riverPaint.color = 0x99B98A50.toInt()
+        val riverY = (riverTop + riverBot) / 2f + c * 0.17f
         canvas.drawText("楚 河", measuredWidth * 0.28f, riverY, riverPaint)
         canvas.drawText("漢 界", measuredWidth * 0.72f, riverY, riverPaint)
+        val diamond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x69B98A50.toInt() }
+        for (dx in floatArrayOf(measuredWidth * 0.44f, measuredWidth * 0.56f)) {
+            val p = Path()
+            val d = c * 0.09f
+            val dy = (riverTop + riverBot) / 2f
+            p.moveTo(dx, dy - d); p.lineTo(dx + d, dy); p.lineTo(dx, dy + d); p.lineTo(dx - d, dy)
+            p.close()
+            canvas.drawPath(p, diamond)
+        }
     }
 
     override fun drawExtraDecor(canvas: Canvas) {}
@@ -160,7 +207,7 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
         PieceArt.drawXiangqiPiece(canvas, x, y, pieceDrawSize() / 2f * scale, piece)
     }
 
-    override fun pieceDrawSize(): Float = cellSize() * 0.94f
+    override fun pieceDrawSize(): Float = cellSize() * 0.96f
 
     override fun drawSquareMark(canvas: Canvas, sq: Int, paint: Paint, inset: Float) {
         val c = squareCenter(sq)

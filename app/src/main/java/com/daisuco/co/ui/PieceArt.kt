@@ -285,36 +285,64 @@ object PieceArt {
     private val xqCharsRed = arrayOf("帥", "仕", "相", "傌", "俥", "炮", "兵")
     private val xqCharsBlack = arrayOf("將", "士", "象", "馬", "車", "砲", "卒")
 
-    private val xqShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55000000 }
+    private val xqShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x6E3E2A12.toInt() }
     private val xqBody = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val xqRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val xqRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val xqFace = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val xqEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val xqRingLight = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val xqRingDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val xqText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.SERIF
+        typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
+        style = Paint.Style.FILL_AND_STROKE
     }
 
-    /** Quân cờ tướng — kiểu BẢN GỐC: đĩa ngà đơn giản, sạch, dễ nhìn */
+    /**
+     * Quân cờ tướng theo mẫu quân gỗ honey chuẩn game đẹp:
+     * đĩa LỒI KHỐI (dome) — sáng bóng lệch trên-trái, tối dần mép,
+     * viền nâu đậm, bóng đổ đậm về dưới-phải, chữ thư pháp dày khắc nổi.
+     */
     fun drawXiangqiPiece(canvas: Canvas, cx: Float, cy: Float, r: Float, piece: Int, withShadow: Boolean = true) {
         val red = (piece shr 3) == 0
+        // 1) Bóng đổ đậm về dưới-phải (quân như đặt trên bàn)
         if (withShadow) {
-            canvas.drawCircle(cx + r * 0.06f, cy + r * 0.10f, r, xqShadow)
+            canvas.drawCircle(cx + r * 0.16f, cy + r * 0.19f, r * 1.02f, xqShadow)
         }
-        xqBody.shader = RadialGradient(cx - r * 0.3f, cy - r * 0.35f, r * 1.4f,
-            0xFFFBF0D8.toInt(), 0xFFDFBC84.toInt(), Shader.TileMode.CLAMP)
+        // 2) VÀNH ĐĨA (mép): sáng trên → nâu đậm dưới
+        xqBody.shader = LinearGradient(0f, cy - r, 0f, cy + r,
+            0xFFFFE2A6.toInt(), 0xFFB97F3E.toInt(), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, xqBody)
-        xqRim.strokeWidth = r * 0.10f
-        xqRim.color = 0xFFA87E4E.toInt()
-        canvas.drawCircle(cx, cy, r - xqRim.strokeWidth * 0.5f, xqRim)
-        xqRing.strokeWidth = r * 0.05f
-        xqRing.color = 0xC0A87E4E.toInt()
-        canvas.drawCircle(cx, cy, r * 0.80f, xqRing)
-        val t = piece and 7
-        xqText.textSize = r * 1.15f
-        xqText.color = if (red) 0xFFB3261E.toInt() else 0xFF2B2118.toInt()
-        val ch = if (red) xqCharsRed[t - 1] else xqCharsBlack[t - 1]
+        // viền ngoài cùng rất đậm (định hình quân)
+        xqEdge.strokeWidth = r * 0.055f
+        xqEdge.color = 0xFF7A4A20.toInt()
+        canvas.drawCircle(cx, cy, r - xqEdge.strokeWidth * 0.5f, xqEdge)
+        // 3) MẶT LỒM (dome): nhiều nấc sáng→tối, tâm sáng lệch trên-trái
+        xqFace.shader = RadialGradient(cx - r * 0.38f, cy - r * 0.42f, r * 0.95f,
+            intArrayOf(0xFFFFF9DE.toInt(), 0xFFF9E3B2.toInt(), 0xFFEBBE7E.toInt(), 0xFFD29C52.toInt()),
+            floatArrayOf(0f, 0.42f, 0.78f, 1f),
+            Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r * 0.93f, xqFace)
+        // 4) Ánh viền: cung sáng mảnh trong mặt + vòng khắc mảnh
+        xqRingLight.strokeWidth = r * 0.045f
+        xqRingLight.color = 0x50FFFFFF.toInt()
+        canvas.drawCircle(cx, cy, r * 0.80f, xqRingLight)
+        xqRingDark.strokeWidth = r * 0.035f
+        xqRingDark.color = 0x3E8A5A28.toInt()
+        canvas.drawCircle(cx, cy, r * 0.72f, xqRingDark)
+        // 5) CHỮ THƯ PHÁP DÀY: nét to (stroke dày) + bóng sáng dưới chân nét
+        val ti = piece and 7
+        val ch = if (red) xqCharsRed[ti - 1] else xqCharsBlack[ti - 1]
+        val textSize = r * 1.08f
         val baseline = cy - (xqText.descent() + xqText.ascent()) / 2f
-        canvas.drawText(ch, cx, baseline + r * 0.04f, xqText)
+        val mainColor = if (red) 0xFFB4281C.toInt() else 0xFF231C13.toInt()
+        xqText.textSize = textSize
+        xqText.strokeWidth = r * 0.06f
+        // ánh sáng dưới chân nét (nét khắc nổi hứng sáng)
+        xqText.color = 0x59FFFFFF.toInt()
+        canvas.drawText(ch, cx, baseline + r * 0.05f, xqText)
+        // chữ chính dày
+        xqText.color = mainColor
+        canvas.drawText(ch, cx, baseline, xqText)
     }
 
     /** Biểu tượng nhỏ (avatar trong thanh thông tin) */
