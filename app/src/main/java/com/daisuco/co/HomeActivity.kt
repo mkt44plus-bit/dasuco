@@ -86,12 +86,12 @@ class HomeActivity : Activity() {
 
         // Hai thẻ trò chơi
         col.addView(modeCard(
-            0, "CỜ  VUA", "Đấu trí với AI chuẩn quốc tế",
+            0, "CỜ  VUA",
             C.K, C.bp(C.Q)
         ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(18).toInt() })
 
         col.addView(modeCard(
-            1, "CỜ  TƯỚNG", "Pháo đầu, bình phong mã — AI thạo khai triển",
+            1, "CỜ  TƯỚNG",
             XqC.rp(XqC.K), XqC.bp(XqC.K)
         ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
 
@@ -150,7 +150,7 @@ class HomeActivity : Activity() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun modeCard(type: Int, title: String, subtitle: String, icon1: Int, icon2: Int): View {
+    private fun modeCard(type: Int, title: String, icon1: Int, icon2: Int): View {
         val dp = { v: Int -> Ui.dp(this, v) }
         // Khung gỗ đậm + lõi giấy dó = thẻ hai lớp sang trọng
         val outer = FrameLayout(this)
@@ -177,13 +177,11 @@ class HomeActivity : Activity() {
 
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        val t = Ui.text(this, title, 23, Ui.INK, true, serif = true)
-        val s = Ui.text(this, subtitle, 12, Ui.INK_SOFT)
+        val t = Ui.text(this, title, 25, Ui.INK, true, serif = true)
         val stats = Ui.text(this, "", 12, 0xFF8A6A28.toInt(), true, serif = true)
         stats.tag = "stats_$type"
         texts.addView(t)
-        texts.addView(s, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2).toInt() })
-        texts.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4).toInt() })
+        texts.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
         inner.addView(texts, LinearLayout.LayoutParams(-1, -2, 1f).apply { marginStart = dp(4).toInt() })
 
         outer.addView(inner, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply {
