@@ -156,26 +156,26 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
                 canvas.drawLine(cx, cy, cx, cy + sy * g, markPaint)
             }
         }
-        // Dải sông: dải sáng mờ ngang + hai đường chỉ mảnh
+        // Dải sông: chỉ TINH — một lớp ấm cực mờ + 2 đường chỉ mảnh (không cắt bàn)
         val riverTop = pt(0, 4)[1] + c * 0.18f
         val riverBot = pt(0, 5)[1] - c * 0.18f
-        val riverBand = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x3DFFF6D8.toInt() }
+        val riverBand = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x14FFF2D0.toInt() }
         canvas.drawRect(a[0] + c * 0.05f, riverTop, b[0] - c * 0.05f, riverBot, riverBand)
         val riverLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = c * 0.02f; color = 0x59C79A55.toInt()
+            style = Paint.Style.STROKE; strokeWidth = c * 0.018f; color = 0x42C79A55.toInt()
         }
         canvas.drawLine(a[0] + c * 0.05f, riverTop, b[0] - c * 0.05f, riverTop, riverLine)
         canvas.drawLine(a[0] + c * 0.05f, riverBot, b[0] - c * 0.05f, riverBot, riverLine)
         // Chữ sông + hoa văn ◆ hai bên
-        riverPaint.textSize = c * 0.52f
-        riverPaint.color = 0x99B98A50.toInt()
-        val riverY = (riverTop + riverBot) / 2f + c * 0.17f
+        riverPaint.textSize = c * 0.5f
+        riverPaint.color = 0x8CB98A50.toInt()
+        val riverY = (riverTop + riverBot) / 2f + c * 0.16f
         canvas.drawText("楚 河", measuredWidth * 0.28f, riverY, riverPaint)
         canvas.drawText("漢 界", measuredWidth * 0.72f, riverY, riverPaint)
-        val diamond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x69B98A50.toInt() }
+        val diamond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55B98A50.toInt() }
         for (dx in floatArrayOf(measuredWidth * 0.44f, measuredWidth * 0.56f)) {
             val p = Path()
-            val d = c * 0.09f
+            val d = c * 0.08f
             val dy = (riverTop + riverBot) / 2f
             p.moveTo(dx, dy - d); p.lineTo(dx + d, dy); p.lineTo(dx, dy + d); p.lineTo(dx - d, dy)
             p.close()
@@ -207,7 +207,7 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
         PieceArt.drawXiangqiPiece(canvas, x, y, pieceDrawSize() / 2f * scale, piece)
     }
 
-    override fun pieceDrawSize(): Float = cellSize() * 0.96f
+    override fun pieceDrawSize(): Float = cellSize() * 0.94f
 
     override fun drawSquareMark(canvas: Canvas, sq: Int, paint: Paint, inset: Float) {
         val c = squareCenter(sq)

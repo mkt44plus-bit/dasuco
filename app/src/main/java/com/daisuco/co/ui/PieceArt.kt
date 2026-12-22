@@ -316,9 +316,9 @@ object PieceArt {
         xqEdge.strokeWidth = r * 0.055f
         xqEdge.color = 0xFF7A4A20.toInt()
         canvas.drawCircle(cx, cy, r - xqEdge.strokeWidth * 0.5f, xqEdge)
-        // 3) MẶT LỒM (dome): nhiều nấc sáng→tối, tâm sáng lệch trên-trái
+        // 3) MẶT LỒM (dome): ngà dịu, tâm sáng lệch trên-trái, mép trầm ấm
         xqFace.shader = RadialGradient(cx - r * 0.38f, cy - r * 0.42f, r * 0.95f,
-            intArrayOf(0xFFFFF9DE.toInt(), 0xFFF9E3B2.toInt(), 0xFFEBBE7E.toInt(), 0xFFD29C52.toInt()),
+            intArrayOf(0xFFFDF4DC.toInt(), 0xFFF6E2B4.toInt(), 0xFFE7C383.toInt(), 0xFFD3A15C.toInt()),
             floatArrayOf(0f, 0.42f, 0.78f, 1f),
             Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r * 0.93f, xqFace)
@@ -332,14 +332,14 @@ object PieceArt {
         // 5) CHỮ THƯ PHÁP DÀY: nét to (stroke dày) + bóng sáng dưới chân nét
         val ti = piece and 7
         val ch = if (red) xqCharsRed[ti - 1] else xqCharsBlack[ti - 1]
-        val textSize = r * 1.08f
+        val textSize = r * 1.05f
         val baseline = cy - (xqText.descent() + xqText.ascent()) / 2f
         val mainColor = if (red) 0xFFB4281C.toInt() else 0xFF231C13.toInt()
         xqText.textSize = textSize
-        xqText.strokeWidth = r * 0.06f
+        xqText.strokeWidth = r * 0.048f
         // ánh sáng dưới chân nét (nét khắc nổi hứng sáng)
-        xqText.color = 0x59FFFFFF.toInt()
-        canvas.drawText(ch, cx, baseline + r * 0.05f, xqText)
+        xqText.color = 0x4DFFFFFF.toInt()
+        canvas.drawText(ch, cx, baseline + r * 0.045f, xqText)
         // chữ chính dày
         xqText.color = mainColor
         canvas.drawText(ch, cx, baseline, xqText)
