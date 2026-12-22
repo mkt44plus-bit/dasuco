@@ -1,11 +1,10 @@
 package com.daisuco.co.adapt
 
-import kotlin.math.abs
-
 /**
- * Mô hình sức mạnh máy. Mỗi độ khó có mức cơ bản; bias (từ thống kê người chơi)
- * dịch sức mạnh quanh mức đó để xác suất thắng của người chơi hội tụ về ~20%
- * (cập nhật Robbins–Monro trong Prefs.recordResult).
+ * Mô hình sức mạnh máy — CHỈ 2 CẤP ĐỘ:
+ *  • Tập sự  : máy tự cân chỉnh để người chơi thắng ~50%
+ *  • Đại sư  : máy mạnh gần tối đa, người chơi chỉ thắng ~10–15%
+ * Cả hai đều có học bám (bias) hiệu chỉnh quanh mức cơ bản.
  */
 object Strength {
     // Bảng sức mạnh s=0..9: depth, timeMs, noise (điểm cộng nhiễu), blunderProb
@@ -25,24 +24,20 @@ object Strength {
     class Params(val depth: Int, val timeMs: Int, val noise: Int, val blunder: Double)
 
     const val MAX_S = 9.0
+    const val COUNT = 2
+    const val TAP_SU = 0
+    const val DAI_SU = 1
 
-    /** Mức cơ bản theo độ khó chọn trên UI (0..5) */
-    fun base(diff: Int): Double = when (diff) {
-        0 -> 1.0   // Tập sự
-        1 -> 2.5   // Trung cấp
-        2 -> 4.0   // Khó
-        3 -> 5.5   // Chuyên gia
-        4 -> 7.0   // Đại sư
-        5 -> 8.5   // Thần cờ
-        else -> 4.0
-    }
+    fun diffName(diff: Int): String = if (diff == DAI_SU) "Đại sư" else "Tập sự"
 
-    fun diffName(diff: Int): String = when (diff) {
-        0 -> "Tập sự"; 1 -> "Trung cấp"; 2 -> "Khó"; 3 -> "Chuyên gia"; 4 -> "Đại sư"; else -> "Thần cờ"
-    }
+    /** Mức cơ bản theo cấp (bias dịch quanh mức này) */
+    fun base(diff: Int): Double = if (diff == DAI_SU) 6.5 else 1.5
 
-    /** Bias tối đa quanh mức cơ bản (càng cao càng khó "trượt" quá xa) */
-    fun biasRange(diff: Int): Float = if (diff >= 5) 0.6f else 1.5f
+    /** Tỉ lệ thắng MỤC TIÊU của người chơi (hội tụ Robbins–Monro) */
+    fun targetWin(diff: Int): Double = if (diff == DAI_SU) 0.15 else 0.50
+
+    /** Biên bias được phép dịch quanh mức cơ bản */
+    fun biasRange(diff: Int): Float = if (diff == DAI_SU) 2.0f else 2.2f
 
     fun compute(diff: Int, bias: Float): Params {
         val clamped = base(diff) + bias.coerceIn(-biasRange(diff), biasRange(diff))

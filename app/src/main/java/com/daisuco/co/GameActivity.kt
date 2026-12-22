@@ -356,7 +356,7 @@ class GameActivity : Activity(), GameController.Listener {
             true -> "Bạn thắng!"
             false -> "Máy thắng"
             null -> "Hòa"
-        }, 28, if (playerWon == true) Ui.GOLD else Ui.TEXT_MAIN, true)
+        }, 28, if (playerWon == true) Ui.GOLD else Ui.TEXT_MAIN, true, serif = true)
         title.gravity = Gravity.CENTER
         val sub = Ui.text(this, reason, 14, Ui.TEXT_DIM)
         sub.gravity = Gravity.CENTER

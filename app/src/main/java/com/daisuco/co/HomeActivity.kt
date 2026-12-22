@@ -20,7 +20,9 @@ import android.widget.TextView
 import android.widget.Toast
 import com.daisuco.co.engine.chess.C
 import com.daisuco.co.engine.xiangqi.XqC
+import com.daisuco.co.adapt.Learning
 import com.daisuco.co.adapt.Strength
+import com.daisuco.co.ui.OrnamentView
 import com.daisuco.co.ui.PieceArt
 import com.daisuco.co.ui.SoundFx
 import com.daisuco.co.ui.Ui
@@ -44,7 +46,6 @@ class HomeActivity : Activity() {
         super.onResume()
         refreshStats()
         UpdateManager.resumePending(this)
-        // Tự kiểm tra cập nhật (mở app, cách lần cuối > 12h)
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck > 12 * 3600_000L) {
             Prefs.lastUpdateCheck = System.currentTimeMillis()
             checkUpdate(auto = true)
@@ -60,58 +61,85 @@ class HomeActivity : Activity() {
         scroll.isVerticalScrollBarEnabled = false
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(16).toInt(), 0, dp(16).toInt(), dp(24).toInt())
+        col.setPadding(dp(18).toInt(), 0, dp(18).toInt(), dp(24).toInt())
         scroll.addView(col, FrameLayout.LayoutParams(-1, -2))
         root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
 
-        // Logo
-        val logo = LogoView(this)
-        col.addView(logo, LinearLayout.LayoutParams(-1, dp(120).toInt()).apply { topMargin = dp(36).toInt() })
+        // Logo kiểu hội quán
+        col.addView(logoBlock(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(30).toInt() })
 
         // Banner cập nhật (ẩn mặc định)
         updateBanner = LinearLayout(this)
         updateBanner.orientation = LinearLayout.VERTICAL
         updateBanner.gravity = Gravity.CENTER
-        updateBanner.background = Ui.card(this, 0xFF2A3A1E.toInt(), 14, Ui.GREEN, 1)
+        updateBanner.background = Ui.card(this, 0xFF3A2E18.toInt(), 12, Ui.GREEN, 1)
         updateBanner.setPadding(dp(14).toInt(), dp(10).toInt(), dp(14).toInt(), dp(10).toInt())
         updateBanner.visibility = View.GONE
         updateBanner.setOnClickListener {
             val info = pendingUpdate ?: return@setOnClickListener
             UpdateManager.confirmInstall(this, info)
         }
-        val bannerText = Ui.text(this, "🎉 Có bản cập nhật mới! Chạm để nâng cấp", 13, Ui.GREEN, true)
+        val bannerText = Ui.text(this, "🎉 Có bản cập nhật mới! Chạm để nâng cấp", 13, Ui.TEXT_MAIN, true)
         updateBanner.addView(bannerText)
-        col.addView(updateBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10).toInt() })
+        col.addView(updateBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12).toInt() })
 
-        // Thẻ Cờ Vua
+        // Hai thẻ trò chơi
         col.addView(modeCard(
-            0, "CỜ VUA", "Đấu trí với AI chuẩn quốc tế",
+            0, "CỜ  VUA", "Đấu trí với AI chuẩn quốc tế",
             C.K, C.bp(C.Q)
-        ), LinearLayout.LayoutParams(-1, dp(132).toInt()).apply { topMargin = dp(16).toInt() })
+        ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(18).toInt() })
 
-        // Thẻ Cờ Tướng
         col.addView(modeCard(
-            1, "CỜ TƯỚNG", "Pháo đầu, bình phong mã — AI thạo khai triển",
+            1, "CỜ  TƯỚNG", "Pháo đầu, bình phong mã — AI thạo khai triển",
             XqC.rp(XqC.K), XqC.bp(XqC.K)
-        ), LinearLayout.LayoutParams(-1, dp(132).toInt()).apply { topMargin = dp(14).toInt() })
+        ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
+
+        // Dòng trạng thái kho học
+        val learn = Ui.text(this, learnText(), 12, Ui.GOLD_DIM, serif = true)
+        learn.gravity = Gravity.CENTER
+        learn.tag = "learnline"
+        col.addView(learn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16).toInt() })
 
         // Chân trang
         val foot = LinearLayout(this)
         foot.orientation = LinearLayout.HORIZONTAL
         foot.gravity = Gravity.CENTER_VERTICAL
-        val settingsBtn = Ui.ghostButton(this, "⚙️ Cài đặt")
+        val settingsBtn = Ui.ghostButton(this, "⚙  Cài đặt")
         settingsBtn.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         foot.addView(settingsBtn, LinearLayout.LayoutParams(0, -2, 1f))
-        val ver = Ui.text(this, "v${BuildConfig.VERSION_NAME}", 12, Ui.TEXT_DIM)
+        val ver = Ui.text(this, "v${BuildConfig.VERSION_NAME}", 12, Ui.TEXT_DIM, serif = true)
         ver.gravity = Gravity.CENTER
         foot.addView(ver, LinearLayout.LayoutParams(0, -2, 1f))
-        col.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20).toInt() })
+        col.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18).toInt() })
 
         setContentView(root)
-        window.decorView.setOnApplyWindowInsetsListener { v, insets ->
+        root.setOnApplyWindowInsetsListener { v, insets ->
             v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
             insets
         }
+    }
+
+    private fun learnText(): String {
+        val n = Learning.count(0) + Learning.count(1)
+        return if (n > 0) "— 🧠 Kho thế áp đảo: AI đã tự học $n thế, không thể xoá —"
+        else "— 🧠 AI tự học thế cờ mới sau mỗi ván đấu —"
+    }
+
+    // ---------------- Khối logo ----------------
+    private fun logoBlock(): View {
+        val dp = { v: Int -> Ui.dp(this, v) }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.background = Ui.card(this, 0x18000000, 20, Ui.WOOD_STROKE, 1)
+        box.setPadding(dp(12).toInt(), dp(16).toInt(), dp(12).toInt(), dp(12).toInt())
+        val logo = LogoView(this)
+        box.addView(logo, LinearLayout.LayoutParams(-1, dp(86).toInt()))
+        box.addView(OrnamentView(this), LinearLayout.LayoutParams(-1, dp(16).toInt()))
+        val sub = Ui.text(this, "H  Ộ  I      Q  U  Â  N      C  Ờ      X  Ư  A", 11, Ui.GOLD_DIM, serif = true)
+        sub.gravity = Gravity.CENTER
+        box.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4).toInt() })
+        return box
     }
 
     // ---------------- Thẻ chế độ ----------------
@@ -125,38 +153,53 @@ class HomeActivity : Activity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun modeCard(type: Int, title: String, subtitle: String, icon1: Int, icon2: Int): View {
         val dp = { v: Int -> Ui.dp(this, v) }
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.HORIZONTAL
-        card.gravity = Gravity.CENTER_VERTICAL
-        card.setPadding(dp(16).toInt(), dp(12).toInt(), dp(16).toInt(), dp(12).toInt())
-        val bg = Ui.card(this, Ui.CARD, 22, Ui.GOLD_DIM, 1)
-        card.background = RippleDrawable(android.content.res.ColorStateList.valueOf(0x33EDC258), bg, null)
-        card.isClickable = true
-        card.isFocusable = true
+        // Khung gỗ đậm + lõi giấy dó = thẻ hai lớp sang trọng
+        val outer = FrameLayout(this)
+        outer.background = Ui.card(this, Ui.CARD, 20, Ui.WOOD_STROKE, 2)
+        outer.clipToPadding = true
+
+        val inner = LinearLayout(this)
+        inner.orientation = LinearLayout.HORIZONTAL
+        inner.gravity = Gravity.CENTER_VERTICAL
+        inner.setPadding(dp(10).toInt(), dp(10).toInt(), dp(10).toInt(), dp(10).toInt())
+        val innerBg = Ui.parchmentCard(this, 15)
+        inner.background = innerBg
 
         val icons = FrameLayout(this)
         val i1 = PieceIcon(this, icon1, type)
         val i2 = PieceIcon(this, icon2, type)
-        icons.addView(i2, FrameLayout.LayoutParams(dp(64).toInt(), dp(64).toInt(), Gravity.CENTER).apply {
-            marginStart = dp(18).toInt()
+        icons.addView(i2, FrameLayout.LayoutParams(dp(62).toInt(), dp(62).toInt(), Gravity.CENTER).apply {
+            marginStart = dp(16).toInt()
         })
-        icons.addView(i1, FrameLayout.LayoutParams(dp(64).toInt(), dp(64).toInt(), Gravity.CENTER).apply {
-            marginEnd = dp(18).toInt()
+        icons.addView(i1, FrameLayout.LayoutParams(dp(62).toInt(), dp(62).toInt(), Gravity.CENTER).apply {
+            marginEnd = dp(16).toInt()
         })
-        card.addView(icons, LinearLayout.LayoutParams(dp(100).toInt(), dp(84).toInt(), 0f))
+        inner.addView(icons, LinearLayout.LayoutParams(dp(96).toInt(), dp(80).toInt(), 0f))
 
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        val t = Ui.text(this, title, 24, Ui.TEXT_MAIN, true)
-        val s = Ui.text(this, subtitle, 12, Ui.TEXT_DIM)
-        val stats = Ui.text(this, "", 12, Ui.GOLD, true)
+        val t = Ui.text(this, title, 23, Ui.INK, true, serif = true)
+        val s = Ui.text(this, subtitle, 12, Ui.INK_SOFT)
+        val stats = Ui.text(this, "", 12, 0xFF8A6A28.toInt(), true, serif = true)
         stats.tag = "stats_$type"
-        texts.addView(t); texts.addView(s, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2).toInt() })
+        texts.addView(t)
+        texts.addView(s, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2).toInt() })
         texts.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4).toInt() })
-        card.addView(texts, LinearLayout.LayoutParams(-1, -2, 1f).apply { marginStart = dp(6).toInt() })
+        inner.addView(texts, LinearLayout.LayoutParams(-1, -2, 1f).apply { marginStart = dp(4).toInt() })
 
-        card.setOnClickListener { SoundFx.play(SoundFx.SELECT); showSetupDialog(type, title) }
-        return card
+        outer.addView(inner, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply {
+            marginStart = dp(4).toInt(); marginEnd = dp(4).toInt()
+            topMargin = dp(4).toInt(); bottomMargin = dp(4).toInt()
+        })
+
+        val ripple = RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33664411), null, null
+        )
+        outer.foreground = ripple
+        outer.isClickable = true
+        outer.isFocusable = true
+        outer.setOnClickListener { SoundFx.play(SoundFx.SELECT); showSetupDialog(type, title) }
+        return outer
     }
 
     private fun refreshStats() {
@@ -165,46 +208,54 @@ class HomeActivity : Activity() {
             val st = Prefs.statsAll(type)
             v.text = "Thắng ${st.first}  •  Hòa ${st.second}  •  Thua ${st.third}"
         }
+        val learn = root.findViewWithTag<View>("learnline") as? TextView
+        learn?.text = learnText()
     }
 
-    // ---------------- Dialog thiết lập ván ----------------
+    // ---------------- Dialog thiết lập ván (2 cấp độ) ----------------
     private fun showSetupDialog(gameType: Int, title: String) {
         val dp = { v: Int -> Ui.dp(this, v) }
-        var selectedDiff = 2
+        var selectedDiff = 0
         var selectedSide = 0
 
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(22).toInt(), dp(18).toInt(), dp(22).toInt(), dp(18).toInt())
+        box.setPadding(dp(24).toInt(), dp(20).toInt(), dp(24).toInt(), dp(18).toInt())
+        box.background = Ui.parchmentCard(this, 18)
 
-        val head = Ui.text(this, title, 22, Ui.GOLD, true)
+        val head = Ui.text(this, title, 22, Ui.INK, true, serif = true)
         box.addView(head)
+        val orn = OrnamentView(this)
+        box.addView(orn, LinearLayout.LayoutParams(-1, dp(14).toInt()).apply { topMargin = dp(2).toInt() })
 
-        box.addView(Ui.text(this, "TRÌNH ĐỘ MÁY", 12, Ui.TEXT_DIM, true),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14).toInt() })
+        box.addView(Ui.text(this, "TRÌNH ĐỘ  MÁY", 11, Ui.INK_SOFT, true),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10).toInt() })
 
-        val chipRows = arrayOf(LinearLayout(this), LinearLayout(this))
-        val chips = arrayOfNulls<Button>(6)
-        for (i in 0 until 6) {
+        val chips = arrayOfNulls<Button>(2)
+        val descs = arrayOf(
+            "Máy nhẹ tay — bạn thắng ~50%",
+            "Máy thật lực — bạn chỉ thắng ~10–15%"
+        )
+        for (i in 0..1) {
             val b = Button(this, null, 0)
-            b.text = Strength.diffName(i)
-            b.textSize = 12f
+            b.text = "${Strength.diffName(i)}   —   ${descs[i]}"
+            b.textSize = 13f
             b.setAllCaps(false)
-            b.typeface = Typeface.DEFAULT_BOLD
-            b.setPadding(dp(8).toInt(), dp(10).toInt(), dp(8).toInt(), dp(10).toInt())
+            b.typeface = Typeface.create(Ui.SERIF, Typeface.BOLD)
+            b.setTextColor(Ui.INK)
+            b.setPadding(dp(14).toInt(), dp(12).toInt(), dp(14).toInt(), dp(12).toInt())
             b.setOnClickListener {
                 selectedDiff = i
                 SoundFx.play(SoundFx.SELECT)
-                for (j in 0 until 6) chips[j]?.background = chipBg(j == selectedDiff)
+                for (j in 0..1) chips[j]?.background = chipBg(j == selectedDiff)
             }
             chips[i] = b
-            chipRows[i / 3].addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6).toInt() })
+            box.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
         }
-        for (j in 0 until 6) chips[j]?.background = chipBg(j == selectedDiff)
-        box.addView(chipRows[0], LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
-        box.addView(chipRows[1], LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
+        chips[0]?.background = chipBg(true)
+        chips[1]?.background = chipBg(false)
 
-        box.addView(Ui.text(this, "BẠN CẦM QUÂN", 12, Ui.TEXT_DIM, true),
+        box.addView(Ui.text(this, "BẠN  CẦM  QUÂN", 11, Ui.INK_SOFT, true),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14).toInt() })
         val sideRow = LinearLayout(this)
         val sideButtons = arrayOfNulls<Button>(2)
@@ -214,25 +265,26 @@ class HomeActivity : Activity() {
             b.text = sideNames[i]
             b.textSize = 13f
             b.setAllCaps(false)
-            b.typeface = Typeface.DEFAULT_BOLD
+            b.typeface = Typeface.create(Ui.SERIF, Typeface.BOLD)
             b.setPadding(dp(8).toInt(), dp(10).toInt(), dp(8).toInt(), dp(10).toInt())
+            b.setTextColor(Ui.INK)
             b.setOnClickListener {
                 selectedSide = i
-                for (j in 0..1) sideButtons[j]?.background = chipBg(j == selectedSide)
+                for (j in 0..1) sideButtons[j]?.background = sideBg(j == selectedSide)
             }
             sideButtons[i] = b
             sideRow.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6).toInt() })
         }
-        sideButtons[0]?.background = chipBg(true)
-        sideButtons[1]?.background = chipBg(false)
+        sideButtons[0]?.background = sideBg(true)
+        sideButtons[1]?.background = sideBg(false)
         box.addView(sideRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6).toInt() })
 
-        val start = Ui.goldButton(this, "⚔️  BẮT ĐẦU")
+        val start = Ui.goldButton(this, "⚔   BẮT   ĐẦU")
         box.addView(start, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18).toInt() })
 
         val d = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar).create()
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        d.window?.decorView?.background = Ui.card(this, Ui.CARD_LIGHT, 22)
+        d.window?.decorView?.background = Ui.parchmentCard(this, 20)
         d.setView(box)
         d.show()
         start.setOnClickListener {
@@ -250,13 +302,15 @@ class HomeActivity : Activity() {
         g.cornerRadius = Ui.dp(this, 12)
         if (selected) {
             g.setColor(Ui.GOLD)
-            g.setStroke(0, 0)
+            g.setStroke(Ui.dp(this@HomeActivity, 2).toInt(), 0xFF8A6A28.toInt())
         } else {
-            g.setColor(0x22FFFFFF)
-            g.setStroke(Ui.dp(this, 1).toInt(), 0x33FFFFFF)
+            g.setColor(0x18E4D2A8)
+            g.setStroke(Ui.dp(this@HomeActivity, 1).toInt(), 0xFFA67C3B.toInt())
         }
         return g
     }
+
+    private fun sideBg(selected: Boolean): android.graphics.drawable.GradientDrawable = chipBg(selected)
 
     // ---------------- Cập nhật ----------------
     private fun checkUpdate(auto: Boolean) {
@@ -276,26 +330,24 @@ class HomeActivity : Activity() {
     }
 }
 
-/** Logo vẽ chữ gradient vàng */
+/** Logo chữ gradient vàng cổ, kiểu chữ khắc gỗ */
 class LogoView(ctx: android.content.Context) : View(ctx) {
-    private val paint = android.text.TextPaint(PaintAnti()).apply {
+    private val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = android.graphics.Paint.Align.CENTER
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         color = Ui.GOLD
     }
-    private val sub = android.text.TextPaint(PaintAnti()).apply {
+    private val sub = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = android.graphics.Paint.Align.CENTER
         color = Ui.TEXT_DIM
     }
 
-    class PaintAnti : android.graphics.Paint(Paint.ANTI_ALIAS_FLAG)
-
     override fun onDraw(canvas: Canvas) {
-        paint.textSize = height * 0.42f
-        sub.textSize = height * 0.15f
-        val cy = height * 0.42f
+        paint.textSize = height * 0.52f
+        sub.textSize = height * 0.18f
+        val cy = height * 0.52f
         canvas.drawText("ĐẠI SƯ CỜ", width / 2f, cy, paint)
-        canvas.drawText("Cờ Vua  •  Cờ Tướng  —  Đấu với AI", width / 2f, cy + height * 0.28f, sub)
+        canvas.drawText("Cờ Vua  •  Cờ Tướng  —  Đấu với AI", width / 2f, cy + height * 0.30f, sub)
         Ui.goldShader(this, paint)
     }
 }

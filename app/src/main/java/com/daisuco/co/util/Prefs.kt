@@ -33,12 +33,14 @@ object Prefs {
             null -> d++
         }
         sp.edit().putString(k, "$w/$d/$l").apply()
-        // Điều chỉnh bias
+        // Điều chỉnh bias theo MỤC TIÊU của từng cấp (Robbins–Monro):
+        //   thắng  → bias += (1 - target);  thua → bias -= target;  hòa → nudge rất nhẹ
         val cur = bias(game, diff)
+        val target = com.daisuco.co.adapt.Strength.targetWin(diff).toFloat()
         val next = when (playerWon) {
-            true -> cur + 0.8f
-            false -> cur - 0.2f
-            null -> cur + 0.05f
+            true -> cur + (1f - target)
+            false -> cur - target
+            null -> cur + (target - 0.5f) * 0.2f
         }
         setBias(game, diff, next)
     }

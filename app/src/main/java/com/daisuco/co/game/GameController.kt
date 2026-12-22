@@ -2,6 +2,7 @@ package com.daisuco.co.game
 
 import android.os.Handler
 import android.os.Looper
+import com.daisuco.co.adapt.Learning
 import com.daisuco.co.adapt.Strength
 import com.daisuco.co.engine.chess.Book
 import com.daisuco.co.engine.chess.C
@@ -95,9 +96,30 @@ class GameController(
             check = XqGen.inCheck(xqPos)
         }
         moves.add(mv)
+        markDominantIfAny()
         listener.onPositionChanged()
         listener.onMoveApplied(mv, byPlayer, captured, check)
         checkGameEnd()
+    }
+
+    /**
+     * AI TỰ HỌC: nếu thế cờ của máy vượt ngưỡng ÁP ĐẢO (+300) trong khai cuộc/
+     * trung cuộc thì đánh dấu vị trí — cuối ván chuỗi nước này được nạp vào kho.
+     */
+    private var dominantMark = -1
+
+    private fun markDominantIfAny() {
+        if (gameOver || dominantMark >= 0) return
+        val n = moves.size
+        if (n < 8 || n > 30) return
+        val score = if (gameType == 0) {
+            val aiWhite = (1 - playerColor) == C.WHITE
+            Eval.evalPos(chessPos) * (if (aiWhite) 1 else -1)
+        } else {
+            val aiRed = (1 - playerColor) == XqC.RED
+            XqEval.evalPos(xqPos) * (if (aiRed) 1 else -1)
+        }
+        if (score >= 300) dominantMark = n
     }
 
     // ---------- AI ----------
@@ -139,6 +161,21 @@ class GameController(
     private fun aiCompute(playedMoves: List<Int>): Int? {
         val params = Strength.compute(difficulty, Prefs.bias(gameType, difficulty))
         val rnd = java.util.Random()
+
+        // 0) KHO THẾ ÁP ĐẢO ĐÃ HỌC — ưu tiên cao nhất (AI tự học khi chơi)
+        run {
+            val history = playedMoves.map { moveName(it) }
+            if (history.isNotEmpty() && history.size <= 30) {
+                val cands: List<Int> = if (gameType == 0) {
+                    val p = Position.fromMoves(Position.START_FEN, history)
+                    Learning.candidates(0, history).mapNotNull { tk -> Position.parseMove(p, tk) }
+                } else {
+                    val p = XqPosition.fromMoves(playedMoves)
+                    Learning.candidates(1, history).mapNotNull { tk -> XqBook.parseMove(p, tk) }
+                }
+                if (cands.isNotEmpty()) return cands[rnd.nextInt(cands.size)]
+            }
+        }
 
         // 1) Sách khai triển (cả sách tùy chỉnh của người chơi)
         if (playedMoves.size < 20) {
@@ -204,6 +241,7 @@ class GameController(
             if (gameType == 0) chessPos.unmake() else xqPos.unmake()
         }
         gameOver = false
+        dominantMark = -1 // đi lại → thế áp đảo cũ không còn giá trị, đánh dấu lại nếu đạt ngưỡng
         main.postDelayed({ isUndoState = false }, 60)
         listener.onPositionChanged()
         return true
@@ -266,9 +304,22 @@ class GameController(
 
     private fun finishGame(playerWon: Boolean?, reason: String) {
         gameOver = true
+        // ==== AI TỰ HỌC: nạp thế vào KHO THẾ ÁP ĐẢO (không thể xoá) ====
+        var learned = false
+        if (moves.size >= 8) {
+            val names = moves.map { moveName(it) }
+            if (playerWon == false) {
+                // Máy thắng ván → học nguyên chuỗi nước thắng
+                learned = Learning.learn(gameType, "W", names) || learned
+            }
+            if (dominantMark >= 8) {
+                // Thế áp đảo bắt được giữa ván → học chuỗi dẫn đến thế đó
+                learned = Learning.learn(gameType, "A", names.take(dominantMark)) || learned
+            }
+        }
         Prefs.recordResult(gameType, difficulty, playerWon)
         listener.onPositionChanged()
-        listener.onGameEnd(playerWon, reason)
+        listener.onGameEnd(playerWon, if (learned) "$reason  •  🧠 Máy vừa học thêm thế mới vào kho áp đảo!" else reason)
     }
 
     fun moveName(mv: Int): String =
