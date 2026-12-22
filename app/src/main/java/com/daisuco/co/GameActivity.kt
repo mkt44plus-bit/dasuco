@@ -40,7 +40,7 @@ class GameActivity : Activity(), GameController.Listener {
     private lateinit var statusText: TextView
     private lateinit var moveText: TextView
     private lateinit var btnNew: Button; private lateinit var btnUndo: Button
-    private lateinit var btnHint: Button; private lateinit var btnDraw: Button
+    private lateinit var btnDraw: Button
     private lateinit var btnResign: Button
 
     private var controller: GameController? = null
@@ -98,18 +98,22 @@ class GameActivity : Activity(), GameController.Listener {
         bottomBar.gameType = gameType
         col.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(56).toInt()).apply { topMargin = dp(6).toInt() })
 
-        // Hàng nút
+        // Hàng nút — 4 nút đều nhau, cao độ + cỡ chữ đồng nhất
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         btnNew = Ui.ghostButton(this, "Ván mới")
         btnUndo = Ui.ghostButton(this, "Đi lại")
-        btnHint = Ui.ghostButton(this, "Gợi ý")
         btnDraw = Ui.ghostButton(this, "Hòa")
         btnResign = Ui.ghostButton(this, "Đầu hàng")
-        val buttons = arrayOf(btnNew, btnUndo, btnHint, btnDraw, btnResign)
+        val buttons = arrayOf(btnNew, btnUndo, btnDraw, btnResign)
         for (b in buttons) {
-            b.setPadding(dp(2).toInt(), dp(8).toInt(), dp(2).toInt(), dp(8).toInt())
-            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4).toInt() })
+            b.textSize = 12.5f
+            b.setMinWidth(0)
+            b.setMinimumWidth(0)
+            b.includeFontPadding = false
+            b.setPadding(0, dp(10).toInt(), 0, dp(10).toInt())
+            b.gravity = Gravity.CENTER
+            row.addView(b, LinearLayout.LayoutParams(0, dp(42).toInt(), 1f).apply { marginEnd = dp(7).toInt() })
         }
         col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8).toInt() })
 
@@ -117,7 +121,6 @@ class GameActivity : Activity(), GameController.Listener {
 
         btnNew.setOnClickListener { confirmNewGame() }
         btnUndo.setOnClickListener { doUndo() }
-        btnHint.setOnClickListener { controller?.requestHint() }
         btnDraw.setOnClickListener { controller?.offerDraw() }
         btnResign.setOnClickListener { confirmResign() }
 
@@ -222,7 +225,7 @@ class GameActivity : Activity(), GameController.Listener {
     override fun onAiThinking(t: Boolean) {
         runOnUiThread {
             topBar.isThinking = t; topBar.bump()
-            btnUndo.isEnabled = !t; btnHint.isEnabled = !t
+            btnUndo.isEnabled = !t
             updateStatus()
         }
     }
