@@ -159,12 +159,30 @@ object PieceArt {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
+    private val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.SQUARE
+    }
+    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x59000000 }
     private var shaderWhite: LinearGradient? = null
     private var shaderBlack: LinearGradient? = null
+    private var sheenWhite: LinearGradient? = null
+    private var sheenBlack: LinearGradient? = null
+    private var shadeBlack: LinearGradient? = null
 
-    /** Vẽ quân cờ vua tâm (cx,cy), kích thước hộp = size */
+    // Rãnh khắc từng tầng theo từng loại quân (tọa độ y trong hộp 100)
+    private val grooves = mapOf(
+        1 to floatArrayOf(49f, 71.5f, 77.5f),
+        2 to floatArrayOf(84.5f),
+        3 to floatArrayOf(56.5f, 63f, 77f, 83.5f),
+        4 to floatArrayOf(36.5f, 42f, 66f, 73.5f, 80.5f),
+        5 to floatArrayOf(44.5f, 52f, 76.5f, 83.5f),
+        6 to floatArrayOf(67f, 71f, 79f, 85f)
+    )
+
+    /** Vẽ quân cờ vua tâm (cx,cy), kích thước hộp = size — chi tiết khắc sâu */
     fun drawChessPiece(canvas: Canvas, cx: Float, cy: Float, size: Float, piece: Int, withShadow: Boolean = true) {
         val t = piece and 7
         val white = (piece shr 3) == 0
@@ -180,43 +198,85 @@ object PieceArt {
             canvas.drawPath(path, shadowPaint)
             canvas.restore()
         }
+        // Nền: gradient sáng→tối theo chiều cao
         if (white) {
             if (shaderWhite == null) {
-                shaderWhite = LinearGradient(0f, 6f, 0f, 90f, 0xFFFFFFFF.toInt(), 0xFFC6BFAB.toInt(), Shader.TileMode.CLAMP)
+                shaderWhite = LinearGradient(0f, 6f, 0f, 90f, 0xFFFFFFFF.toInt(), 0xFFBFB8A4.toInt(), Shader.TileMode.CLAMP)
             }
             fillWhite.shader = shaderWhite
             canvas.drawPath(path, fillWhite)
-            strokePaint.strokeWidth = 2.6f
-            strokePaint.color = 0xFF4A3E28.toInt()
-            canvas.drawPath(path, strokePaint)
-            // Chi tiết riêng từng quân
-            detailPaint.strokeWidth = 2f
-            detailPaint.color = 0xFF4A3E28.toInt()
-            if (t == 2) {
-                eyePaint.color = 0xFF4A3E28.toInt()
-                canvas.drawCircle(56f, 28f, 2.6f, eyePaint)
-                canvas.drawLine(69f, 21f, 62f, 30f, detailPaint) // bờm
-                canvas.drawLine(62f, 32f, 58f, 41f, detailPaint)
-            }
-            if (t == 3) canvas.drawLine(46f, 32f, 57f, 44f, detailPaint) // rãnh mitre
         } else {
             if (shaderBlack == null) {
                 shaderBlack = LinearGradient(0f, 6f, 0f, 90f, 0xFF5D5544.toInt(), 0xFF17130D.toInt(), Shader.TileMode.CLAMP)
             }
             fillBlack.shader = shaderBlack
             canvas.drawPath(path, fillBlack)
-            strokePaint.strokeWidth = 2.2f
-            strokePaint.color = 0xFFE8C258.toInt()
-            canvas.drawPath(path, strokePaint)
+        }
+        // ===== CHI TIẾT khắc bên trong biên của quân =====
+        canvas.save()
+        canvas.clipPath(path)
+        // Ánh trụ: dải sáng dọc bên trái (mặt trụ hứng sáng)
+        if (white) {
+            if (sheenWhite == null) sheenWhite = LinearGradient(16f, 0f, 46f, 0f,
+                0xB8FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
+            sheenPaint.shader = sheenWhite
+        } else {
+            if (sheenBlack == null) sheenBlack = LinearGradient(16f, 0f, 46f, 0f,
+                0x4DF0D48A.toInt(), 0x00F0D48A, Shader.TileMode.CLAMP)
+            sheenPaint.shader = sheenBlack
+        }
+        canvas.drawRect(16f, 0f, 46f, 100f, sheenPaint)
+        // Bóng nghiêng bên phải (mặt trụ khuất)
+        if (shadeBlack == null) shadeBlack = LinearGradient(68f, 0f, 100f, 0f,
+            0x00000000, 0x33000000, Shader.TileMode.CLAMP)
+        sheenPaint.shader = shadeBlack
+        canvas.drawRect(68f, 0f, 100f, 100f, sheenPaint)
+        // Rãnh khắc ngang từng tầng (bạn giấy nhám giữa các bậc đế)
+        groovePaint.strokeWidth = 1.8f
+        groovePaint.color = if (white) 0x594A3E28.toInt() else 0x59E8C258.toInt()
+        for (y in grooves[t] ?: floatArrayOf()) {
+            canvas.drawLine(0f, y, 100f, y, groovePaint)
+            // đường sáng mảnh ngay dưới rãnh (mép gờ hứng sáng)
+            groovePaint.color = if (white) 0x70FFFFFF.toInt() else 0x4DE8C258.toInt()
+            canvas.drawLine(0f, y + 1.6f, 100f, y + 1.6f, groovePaint)
+            groovePaint.color = if (white) 0x594A3E28.toInt() else 0x59E8C258.toInt()
+        }
+        // Bờm cho Mã: các vệt chéo vùng gáy
+        if (t == 2) {
             detailPaint.strokeWidth = 2f
-            detailPaint.color = 0xFFE8C258.toInt()
-            if (t == 2) {
-                eyePaint.color = 0xFFE8C258.toInt()
-                canvas.drawCircle(56f, 28f, 2.6f, eyePaint)
-                canvas.drawLine(69f, 21f, 62f, 30f, detailPaint)
-                canvas.drawLine(62f, 32f, 58f, 41f, detailPaint)
-            }
-            if (t == 3) canvas.drawLine(46f, 32f, 57f, 44f, detailPaint)
+            detailPaint.color = if (white) 0x804A3E28.toInt() else 0x80E8C258.toInt()
+            canvas.drawLine(40f, 60f, 46f, 52f, detailPaint)
+            canvas.drawLine(38f, 52f, 44f, 45f, detailPaint)
+            canvas.drawLine(37f, 45f, 42f, 39f, detailPaint)
+        }
+        canvas.restore()
+        // Viền ngoài
+        strokePaint.strokeWidth = if (white) 2.6f else 2.2f
+        strokePaint.color = if (white) 0xFF4A3E28.toInt() else 0xFFE8C258.toInt()
+        canvas.drawPath(path, strokePaint)
+        // Chi tiết nổi phía trên (mắt, rãnh mũ đỏ)
+        detailPaint.strokeWidth = 2.4f
+        detailPaint.color = if (white) 0xFF4A3E28.toInt() else 0xFFE8C258.toInt()
+        if (t == 2) {
+            eyePaint.color = detailPaint.color
+            canvas.drawCircle(56f, 27f, 2.8f, eyePaint)
+            canvas.drawLine(64f, 18f, 70f, 16f, detailPaint) // sống tai
+        }
+        if (t == 3) {
+            canvas.drawLine(45f, 31f, 57f, 44f, detailPaint) // rãnh mũ đỏ
+            canvas.drawLine(45f, 31f, 45f, 40f, detailPaint)
+        }
+        if (t == 6) {
+            // vành đính đá trên vòm vua
+            eyePaint.color = if (white) 0x804A3E28.toInt() else 0x80E8C258.toInt()
+            canvas.drawCircle(50f, 33f, 2.2f, eyePaint)
+            canvas.drawCircle(40f, 38f, 1.8f, eyePaint)
+            canvas.drawCircle(60f, 38f, 1.8f, eyePaint)
+        }
+        if (t == 5) {
+            // đáy ngọc hậu
+            eyePaint.color = if (white) 0x604A3E28.toInt() else 0x60E8C258.toInt()
+            canvas.drawCircle(50f, 60f, 2f, eyePaint)
         }
         canvas.restore()
     }
@@ -225,79 +285,36 @@ object PieceArt {
     private val xqCharsRed = arrayOf("帥", "仕", "相", "傌", "俥", "炮", "兵")
     private val xqCharsBlack = arrayOf("將", "士", "象", "馬", "車", "砲", "卒")
 
-    private val xqShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x66000000 }
-    private val xqRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val xqFace = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val xqEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val xqRingDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val xqRingLight = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val xqTextShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.CENTER
-        style = Paint.Style.FILL_AND_STROKE
-    }
+    private val xqShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55000000 }
+    private val xqBody = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val xqRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val xqRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val xqText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = Typeface.SERIF
         textAlign = Paint.Align.CENTER
-        style = Paint.Style.FILL_AND_STROKE
     }
 
-    /**
-     * Đĩa quân cờ tướng như quân gỗ thật: THÂN ĐĨA dày (viền tối) → mặt ngà
-     * chìm vào trong, bevel sáng mép dưới, vòng khắc đậm, chữ lớn khắc sâu.
-     */
+    /** Quân cờ tướng — kiểu BẢN GỐC: đĩa ngà đơn giản, sạch, dễ nhìn */
     fun drawXiangqiPiece(canvas: Canvas, cx: Float, cy: Float, r: Float, piece: Int, withShadow: Boolean = true) {
         val red = (piece shr 3) == 0
-        // Bóng đổ
         if (withShadow) {
-            canvas.drawCircle(cx + r * 0.05f, cy + r * 0.14f, r, xqShadow)
+            canvas.drawCircle(cx + r * 0.06f, cy + r * 0.10f, r, xqShadow)
         }
-        // 1) THÂN ĐĨA (mặt cắt bên): sáng trên → tối dưới đậm
-        xqRim.shader = LinearGradient(0f, cy - r, 0f, cy + r,
-            0xFFF3E3BE.toInt(), 0xFF8A6234.toInt(), Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, r, xqRim)
-        // viền ngoài cùng sắc nét
-        xqEdge.strokeWidth = r * 0.06f
-        xqEdge.color = 0xFF6E4E28.toInt()
-        canvas.drawCircle(cx, cy, r - xqEdge.strokeWidth * 0.5f, xqEdge)
-        // 2) MẶT TRÊN chìm vào trong (inset 18%): ngà sáng lệch trên-trái
-        xqFace.shader = RadialGradient(cx - r * 0.30f, cy - r * 0.36f, r * 1.5f,
-            0xFFFFF8E6.toInt(), 0xFFE6C791.toInt(), Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, r * 0.82f, xqFace)
-        // 3) BEVEL: vành sáng mép dưới của mặt (mép khắc hứng sáng) + vành tối mép trên
-        xqRingLight.strokeWidth = r * 0.06f
-        xqRingLight.color = 0x66FFFFFF.toInt()
-        canvas.drawCircle(cx, cy, r * 0.80f, xqRingLight)
-        xqRingDark.strokeWidth = r * 0.045f
-        xqRingDark.color = 0x40593F22.toInt()
-        canvas.drawCircle(cx, cy, r * 0.86f, xqRingDark)
-        // 4) VÒNG KHÉC đồng tâm đậm trên mặt
-        xqRingDark.strokeWidth = r * 0.06f
-        xqRingDark.color = 0x96A5713A.toInt()
-        canvas.drawCircle(cx, cy, r * 0.68f, xqRingDark)
-        xqRingLight.strokeWidth = r * 0.032f
-        xqRingLight.color = 0x78FFFFFF.toInt()
-        canvas.drawCircle(cx, cy, r * 0.615f, xqRingLight)
-
-        // 5) CHỮ KHÉC SÂU: bóng tối trên-trái + sáng dưới-phải + chữ đậm chính
-        val ti = piece and 7
-        val ch = if (red) xqCharsRed[ti - 1] else xqCharsBlack[ti - 1]
-        val textSize = r * 1.1f
+        xqBody.shader = RadialGradient(cx - r * 0.3f, cy - r * 0.35f, r * 1.4f,
+            0xFFFBF0D8.toInt(), 0xFFDFBC84.toInt(), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, xqBody)
+        xqRim.strokeWidth = r * 0.10f
+        xqRim.color = 0xFFA87E4E.toInt()
+        canvas.drawCircle(cx, cy, r - xqRim.strokeWidth * 0.5f, xqRim)
+        xqRing.strokeWidth = r * 0.05f
+        xqRing.color = 0xC0A87E4E.toInt()
+        canvas.drawCircle(cx, cy, r * 0.80f, xqRing)
+        val t = piece and 7
+        xqText.textSize = r * 1.15f
+        xqText.color = if (red) 0xFFB3261E.toInt() else 0xFF2B2118.toInt()
+        val ch = if (red) xqCharsRed[t - 1] else xqCharsBlack[t - 1]
         val baseline = cy - (xqText.descent() + xqText.ascent()) / 2f
-        val mainColor = if (red) 0xFFA8231B.toInt() else 0xFF241E17.toInt()
-        xqText.textSize = textSize
-        xqText.strokeWidth = r * 0.055f
-        xqTextShadow.textSize = textSize
-        xqTextShadow.strokeWidth = r * 0.055f
-        // bóng tối phía trên (mép khắc trên đổ tối)
-        xqTextShadow.color = 0x4D5A4022.toInt()
-        canvas.drawText(ch, cx - r * 0.03f, baseline - r * 0.08f, xqTextShadow)
-        // sáng dưới (mép khắc dưới hứng sáng)
-        xqTextShadow.color = 0x99FFFFFF.toInt()
-        canvas.drawText(ch, cx + r * 0.03f, baseline + r * 0.08f, xqTextShadow)
-        // chữ chính đậm
-        xqText.color = mainColor
-        canvas.drawText(ch, cx, baseline, xqText)
+        canvas.drawText(ch, cx, baseline + r * 0.04f, xqText)
     }
 
     /** Biểu tượng nhỏ (avatar trong thanh thông tin) */

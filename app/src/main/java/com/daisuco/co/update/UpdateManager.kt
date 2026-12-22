@@ -184,7 +184,7 @@ object UpdateManager {
         }
         box.addView(title)
         val desc = TextView(activity).apply {
-            text = "${info.versionName}\n${info.notes.ifBlank { "Bản cập nhật mới với các cải tiến." }}"
+            text = "Nâng cấp lên VERSION_CODE ${info.version}\n${info.notes.substringAfter("\n").ifBlank { "Bản cập nhật mới với các cải tiến." }}"
             textSize = 13f
             setTextColor(Ui.TEXT_MAIN)
         }

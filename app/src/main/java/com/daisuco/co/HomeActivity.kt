@@ -46,7 +46,8 @@ class HomeActivity : Activity() {
         super.onResume()
         refreshStats()
         UpdateManager.resumePending(this)
-        if (System.currentTimeMillis() - Prefs.lastUpdateCheck > 12 * 3600_000L) {
+        // Mở app là tự kiểm tra bản mới (chặn spam: tối đa 1 lần/3 phút)
+        if (System.currentTimeMillis() - Prefs.lastUpdateCheck > 3 * 60_000L) {
             Prefs.lastUpdateCheck = System.currentTimeMillis()
             checkUpdate(auto = true)
         }
@@ -288,13 +289,18 @@ class HomeActivity : Activity() {
         UpdateManager.checkAsync(this) { info ->
             main.post {
                 if (info != null) {
+                    // CÓ bản mới: hiện banner + TỰ ĐỘNG bật dialog cập nhật
                     pendingUpdate = info
                     updateBanner.visibility = View.VISIBLE
                     updateBanner.getChildAt(0).let {
                         (it as TextView).text = "🎉 Có bản mới v${info.version}! Chạm để cập nhật"
                     }
-                } else if (!auto) {
-                    Toast.makeText(this, "Bạn đang dùng bản mới nhất ✅", Toast.LENGTH_SHORT).show()
+                    if (!isFinishing) UpdateManager.confirmInstall(this, info)
+                } else {
+                    // KHÔNG có bản mới: báo đang ở bản mới nhất
+                    Toast.makeText(this,
+                        "✅ Bạn đang ở bản mới nhất (v${BuildConfig.VERSION_NAME})",
+                        Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -160,7 +160,7 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
         PieceArt.drawXiangqiPiece(canvas, x, y, pieceDrawSize() / 2f * scale, piece)
     }
 
-    override fun pieceDrawSize(): Float = cellSize() * 0.97f
+    override fun pieceDrawSize(): Float = cellSize() * 0.94f
 
     override fun drawSquareMark(canvas: Canvas, sq: Int, paint: Paint, inset: Float) {
         val c = squareCenter(sq)
