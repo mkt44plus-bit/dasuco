@@ -1,0 +1,19 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Kotlin compiler sessions
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# Keystore — KHÔNG commit (CI dùng secret CO_KEYSTORE_B64)
+keystore/
+
+# Tools cache
+co-tools/

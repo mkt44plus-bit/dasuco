@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Đại Sư Cờ</string>
+    <string name="chess">Cờ Vua</string>
+    <string name="xiangqi">Cờ Tướng</string>
+    <string name="settings">Cài đặt</string>
+    <string name="check_update">Kiểm tra cập nhật</string>
+    <string name="new_game">Ván mới</string>
+    <string name="undo">Đi lại</string>
+    <string name="hint">Gợi ý</string>
+    <string name="resign">Đầu hàng</string>
+    <string name="draw">Xin hòa</string>
+    <string name="you_win">Bạn thắng! 🏆</string>
+    <string name="you_lose">Máy thắng 🤖</string>
+    <string name="draw_result">Hòa 🤝</string>
+    <string name="check">Chiếu!</string>
+    <string name="thinking">Máy đang nghĩ…</string>
+    <string name="play_again">Chơi lại</string>
+    <string name="home">Trang chủ</string>
+</resources>
