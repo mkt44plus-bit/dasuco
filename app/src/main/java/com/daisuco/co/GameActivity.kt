@@ -67,7 +67,7 @@ class GameActivity : Activity(), GameController.Listener {
         col.orientation = LinearLayout.VERTICAL
         root.addView(col, FrameLayout.LayoutParams(-1, -1))
 
-        val padTop = (window.decorView.rootWindowInsets?.systemWindowInsetTop ?: 0) + dp(8).toInt()
+        val padTop = dp(8).toInt()
         col.setPadding(dp(10).toInt(), padTop, dp(10).toInt(), dp(8).toInt())
 
         // Thanh đối thủ (máy)
@@ -119,9 +119,13 @@ class GameActivity : Activity(), GameController.Listener {
         btnDraw.setOnClickListener { controller?.offerDraw() }
         btnResign.setOnClickListener { confirmResign() }
 
-        // Lưới system navigation
+        // Tránh đè status bar / navigation bar (áp trên nội dung, chạy sau khi attach)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+            insets
+        }
         window.decorView.setOnApplyWindowInsetsListener { v, insets ->
-            v.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+            v.setPadding(0, 0, 0, 0)
             insets
         }
     }
@@ -269,33 +273,37 @@ class GameActivity : Activity(), GameController.Listener {
         topBar.bump(); bottomBar.bump()
     }
 
-    /** Quân `color` đã ăn của đối phương */
+    /** Quân mà bên `color` đã ăn = quân của ĐỐI PHƯƠNG bị mất khỏi bàn */
     private fun capturedBy(color: Int): List<Int> {
         val c = controller ?: return emptyList()
+        val enemy = 1 - color
         val out = ArrayList<Int>()
+        val counts = HashMap<Int, Int>()
         if (gameType == 0) {
-            val init = intArrayOf(C.P, C.P, C.P, C.P, C.P, C.P, C.P, C.P, C.N, C.N, C.B, C.B, C.R, C.R, C.Q, C.K)
-            val enemyColor = 1 - color
-            val counts = HashMap<Int, Int>()
             for (sq in 0 until 64) {
                 val pc = c.chessPos.b[sq]
-                if (pc != 0 && C.colorOf(pc) == enemyColor) counts[pc] = (counts[pc] ?: 0) + 1
+                if (pc != 0 && C.colorOf(pc) == enemy) counts[pc] = (counts[pc] ?: 0) + 1
             }
-            for (pc in init) {
-                if (pc == C.K) continue
-                if ((counts[pc] ?: 0) > 0) counts[pc] = counts[pc]!! - 1 else out.add(pc)
+            val types = intArrayOf(C.P, C.N, C.B, C.R, C.Q)
+            val nums = intArrayOf(8, 2, 2, 2, 1)
+            for (i in types.indices) {
+                val code = if (enemy == C.WHITE) types[i] else (types[i] or 8)
+                repeat(nums[i]) {
+                    if ((counts[code] ?: 0) > 0) counts[code] = counts[code]!! - 1 else out.add(code)
+                }
             }
         } else {
-            val enemyColor = 1 - color
-            val init = intArrayOf(XqC.P, XqC.P, XqC.P, XqC.P, XqC.P, XqC.A, XqC.A, XqC.E, XqC.E,
-                XqC.H, XqC.H, XqC.R, XqC.R, XqC.C, XqC.C)
-            val counts = HashMap<Int, Int>()
             for (sq in 0 until 90) {
                 val pc = c.xqPos.b[sq]
-                if (pc != 0 && XqC.colorOf(pc) == enemyColor) counts[pc] = (counts[pc] ?: 0) + 1
+                if (pc != 0 && XqC.colorOf(pc) == enemy) counts[pc] = (counts[pc] ?: 0) + 1
             }
-            for (pc in init) {
-                if ((counts[pc] ?: 0) > 0) counts[pc] = counts[pc]!! - 1 else out.add(pc)
+            val types = intArrayOf(XqC.P, XqC.A, XqC.E, XqC.H, XqC.R, XqC.C)
+            val nums = intArrayOf(5, 2, 2, 2, 2, 2)
+            for (i in types.indices) {
+                val code = if (enemy == XqC.RED) types[i] else (types[i] or 8)
+                repeat(nums[i]) {
+                    if ((counts[code] ?: 0) > 0) counts[code] = counts[code]!! - 1 else out.add(code)
+                }
             }
         }
         return out

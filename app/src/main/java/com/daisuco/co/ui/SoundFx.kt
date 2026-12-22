@@ -97,28 +97,33 @@ object SoundFx {
 
     fun play(id: Int) {
         if (!enabled) return
-        val samples = cache.getOrPut(id) { build(id) }
-        val sr = 22050
-        val bufSize = AudioTrack.getMinBufferSize(
-            sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(samples.size * 2)
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(attrs)
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sr)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(bufSize)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
-        track.write(samples, 0, samples.size)
-        track.play()
-        // Giải phóng sau khi phát xong
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            try { track.stop(); track.release() } catch (_: Exception) {}
-        }, samples.size * 1000L / sr + 120)
+        try {
+            val samples = cache.getOrPut(id) { build(id) }
+            val sr = 22050
+            val bufSize = AudioTrack.getMinBufferSize(
+                sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(samples.size * 2 + 1024)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sr)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(bufSize)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(samples, 0, samples.size)
+            track.play()
+            // Giải phóng sau khi phát xong
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try { track.pause(); track.flush(); track.release() } catch (_: Exception) {}
+            }, samples.size * 1000L / sr + 120)
+        } catch (e: Throwable) {
+            // Không bao giờ để âm làm ứng dụng chết
+            android.util.Log.w("SoundFx", "play failed: ${e.message}")
+        }
     }
 }

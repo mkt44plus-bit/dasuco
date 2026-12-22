@@ -197,6 +197,16 @@ abstract class BoardView(ctx: Context) : View(ctx) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        return try {
+            handleTouch(e)
+        } catch (t: Throwable) {
+            android.util.Log.e("BoardView", "touch error", t)
+            com.daisuco.co.util.CrashLog.log(t)
+            true
+        }
+    }
+
+    private fun handleTouch(e: MotionEvent): Boolean {
         if (locked) return false
         val ad = adapter ?: return false
         when (e.action) {
@@ -231,11 +241,12 @@ abstract class BoardView(ctx: Context) : View(ctx) {
                 if (dragging) {
                     dragging = false
                     val drop = squareAt(e.x, e.y)
-                    val moved = drop >= 0 && targets.contains(drop) && ad.tryMove(dragSq, drop)
+                    // Kéo-quăng hoặc chạm vào ô đích → đi; nhấc tay ngay tại chỗ → GIỮ lựa chọn
+                    val moved = drop >= 0 && drop != dragSq && targets.contains(drop) && ad.tryMove(dragSq, drop)
                     dragSq = -1
-                    clearSel()
+                    if (moved) clearSel()
                     invalidate()
-                    if (moved) return true
+                    return true
                 }
             }
         }

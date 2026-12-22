@@ -15,6 +15,7 @@ import com.daisuco.co.engine.xiangqi.XqEval
 import com.daisuco.co.engine.xiangqi.XqGen
 import com.daisuco.co.engine.xiangqi.XqPosition
 import com.daisuco.co.engine.xiangqi.XqSearcher
+import com.daisuco.co.util.CrashLog
 import com.daisuco.co.util.Prefs
 
 /**
@@ -54,7 +55,7 @@ class GameController(
     fun legalMoves(): List<Int> =
         if (gameType == 0) Gen.legalMoves(chessPos) else XqGen.legalMoves(xqPos)
 
-    fun legalFrom(sq: Int): List<Int> = legalMoves().filter { fromOf(it) == sq }
+    fun legalFrom(sq: Int): List<Int> = legalMoves().filter { fromOf(it) == sq }.map { toOf(it) }.distinct()
 
     fun fromOf(mv: Int): Int = if (gameType == 0) C.from(mv) else XqC.from(mv)
     fun toOf(mv: Int): Int = if (gameType == 0) C.to(mv) else XqC.to(mv)
@@ -111,12 +112,23 @@ class GameController(
         // Snapshot thế cờ để thread AI làm việc an toàn
         val snapshotMoves = ArrayList(moves)
         aiThread = Thread {
-            val mv = aiCompute(snapshotMoves)
+            var mv: Int? = null
+            try {
+                mv = aiCompute(snapshotMoves)
+            } catch (e: Throwable) {
+                android.util.Log.e("GameCtl", "AI compute error", e)
+                CrashLog.log(e)
+            }
             main.post {
                 thinking = false
                 listener.onAiThinking(false)
                 if (!gameOver && mv != null && !isUndoState) {
-                    applyMove(mv, byPlayer = false)
+                    try {
+                        applyMove(mv!!, byPlayer = false)
+                    } catch (e: Throwable) {
+                        android.util.Log.e("GameCtl", "apply AI move error", e)
+                        CrashLog.log(e)
+                    }
                 }
             }
         }.also { it.start() }
@@ -159,12 +171,18 @@ class GameController(
         thinking = true
         listener.onAiThinking(true)
         Thread {
-            val mv = if (gameType == 0) {
-                val p = Position.fromMoves(Position.START_FEN, playedMoves.map { C.moveName(it) })
-                Searcher(p).bestMove(1200, 7, 0, 0.0).move
-            } else {
-                val p = XqPosition.fromMoves(playedMoves)
-                XqSearcher(p).bestMove(1200, 7, 0, 0.0).move
+            var mv = 0
+            try {
+                mv = if (gameType == 0) {
+                    val p = Position.fromMoves(Position.START_FEN, playedMoves.map { C.moveName(it) })
+                    Searcher(p).bestMove(1200, 7, 0, 0.0).move
+                } else {
+                    val p = XqPosition.fromMoves(playedMoves)
+                    XqSearcher(p).bestMove(1200, 7, 0, 0.0).move
+                }
+            } catch (e: Throwable) {
+                android.util.Log.e("GameCtl", "hint error", e)
+                CrashLog.log(e)
             }
             main.post {
                 thinking = false

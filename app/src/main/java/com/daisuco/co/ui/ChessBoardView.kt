@@ -30,10 +30,15 @@ class ChessBoardView(ctx: Context) : BoardView(ctx) {
     private fun frame(): Float = viewSize() * 0.048f
     override fun cellSize(): Float = (viewSize() - 2 * frame()) / 8f
 
-    private fun disp(col: Int, total: Int): Int = if (flipped) (total - 1 - col) else col
+    // Quân Trắng (index rank 0) phải ở ĐÁY màn hình khi không lật bàn.
+    // index rank r → screen row: không lật = 7-r (đúng hướng), lật = r
+    private fun dispRow(r: Int): Int = if (flipped) r else (7 - r)
+    private fun dispCol(c: Int): Int = if (flipped) (7 - c) else c
+    private fun invRow(R: Int): Int = if (flipped) R else (7 - R)
+    private fun invCol(C: Int): Int = if (flipped) (7 - C) else C
 
     override fun squareCenter(sq: Int): FloatArray {
-        val col = disp(sq and 7, 8); val row = disp(sq shr 3, 8)
+        val col = dispCol(sq and 7); val row = dispRow(sq shr 3)
         val f = frame()
         return floatArrayOf(f + col * cellSize() + cellSize() / 2f, f + row * cellSize() + cellSize() / 2f)
     }
@@ -43,7 +48,7 @@ class ChessBoardView(ctx: Context) : BoardView(ctx) {
         if (x < f || y < f || x > f + 8 * c || y > f + 8 * c) return -1
         val dCol = ((x - f) / c).toInt().coerceIn(0, 7)
         val dRow = ((y - f) / c).toInt().coerceIn(0, 7)
-        val col = disp(dCol, 8); val row = disp(dRow, 8)
+        val col = invCol(dCol); val row = invRow(dRow)
         return row * 8 + col
     }
 
@@ -63,14 +68,13 @@ class ChessBoardView(ctx: Context) : BoardView(ctx) {
             lightPaint.color = if ((row + col) % 2 == 0) Ui.SQ_LIGHT else Ui.SQ_DARK
             canvas.drawRect(f + col * c, f + row * c, f + (col + 1) * c, f + (row + 1) * c, lightPaint)
         }
-        // Ký tự tọa độ trong khung
+        // Ký tự tọa độ trong khung (cột bên dưới, hàng bên trái)
         labelPaint.textSize = f * 0.62f
         for (i in 0 until 8) {
-            val dCol = disp(i, 8)
-            canvas.drawText(('a' + dCol).toString(), f + dCol * c + c / 2f, s - f * 0.28f, labelPaint)
-            val dRow = disp(i, 8)
-            val rank = (8 - dRow).toString()
-            canvas.drawText(rank, f * 0.5f, f + dRow * c + c / 2f + f * 0.22f, labelPaint)
+            val dCol = dispCol(i)
+            canvas.drawText(('a' + dCol).toString(), f + i * c + c / 2f, s - f * 0.28f, labelPaint)
+            val rank = (if (flipped) i + 1 else 8 - i).toString()
+            canvas.drawText(rank, f * 0.5f, f + i * c + c / 2f + f * 0.22f, labelPaint)
         }
         // Viền trong mảnh
         val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {

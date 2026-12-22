@@ -53,8 +53,8 @@ class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
 
     override fun squareAt(x: Float, y: Float): Int {
         val c = cellSize()
-        val dCol = ((x - c / 2) / c + 0.5f).toInt()
-        val dRow = ((y - c / 2 - c * 0.5f) / c + 0.5f).toInt()
+        val dCol = kotlin.math.floor((x - c / 2) / c + 0.5f).toInt()
+        val dRow = kotlin.math.floor((y - c / 2 - c * 0.5f) / c + 0.5f).toInt()
         if (dCol < 0 || dCol >= COLS || dRow < 0 || dRow >= ROWS) return -1
         val col = disp(dCol, COLS); val row = disp(dRow, ROWS)
         return row * 9 + col
