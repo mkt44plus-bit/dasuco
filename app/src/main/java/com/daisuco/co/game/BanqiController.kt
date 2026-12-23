@@ -2,16 +2,16 @@ package com.daisuco.co.game
 
 import android.os.Handler
 import android.os.Looper
-import com.daisuco.co.adapt.Learning
 import com.daisuco.co.adapt.Strength
 import com.daisuco.co.engine.banqi.BanqiAI
-import com.daisuco.co.engine.banqi.BanqiC
-import com.daisuco.co.engine.banqi.BanqiPosition
+import com.daisuco.co.engine.banqi.BanqiMV
+import com.daisuco.co.engine.banqi.BanqiXQ
 import com.daisuco.co.engine.xiangqi.XqC
+import com.daisuco.co.engine.banqi.BanqiC
 import com.daisuco.co.util.CrashLog
 import com.daisuco.co.util.Prefs
 
-/** Điều phối ván CỜ ÚP: người vs máy (máy chơi với thông tin không đầy đủ) */
+/** Điều phối ván CỜ ÚP (kiểu VN: quân đi như cờ tướng đầy đủ, ăn Tướng = thắng) */
 class BanqiController(
     val playerColor: Int,   // 0 Đỏ (đi trước), 1 Đen
     val difficulty: Int,
@@ -24,43 +24,76 @@ class BanqiController(
         fun onAiThinking(thinking: Boolean)
     }
 
-    val pos: BanqiPosition = BanqiPosition.fresh()
-    val actions = ArrayList<Int>()
+    val pos: BanqiXQ = BanqiXQ.fresh()
     var gameOver = false
     var thinking = false
         private set
-    val capturedByPlayer = ArrayList<Int>()
-    val capturedByAi = ArrayList<Int>()
 
+    /** Số quân mỗi loại lúc mở ván — để suy ra quân bị ăn từ bàn hiện tại */
+    private val initialCounts = IntArray(16)
+
+    init {
+        for (s in 0 until 90) {
+            val pc = pos.b[s]
+            if (pc != 0) initialCounts[BanqiC.colorOf(pc) * 8 + BanqiC.typeOf(pc)]++
+        }
+    }
+
+    /** Quân màu `color` đã rời bàn (bị ăn) — tự động đúng cả sau Đi lại */
+    private fun capturedOf(color: Int): List<Int> {
+        val cur = IntArray(16)
+        for (s in 0 until 90) {
+            val pc = pos.b[s]
+            if (pc != 0) cur[BanqiC.colorOf(pc) * 8 + BanqiC.typeOf(pc)]++
+        }
+        val out = ArrayList<Int>()
+        for (t in 1..7) {
+            val miss = initialCounts[color * 8 + t] - cur[color * 8 + t]
+            repeat(miss.coerceAtLeast(0)) { out.add(BanqiC.openPiece(t, color)) }
+        }
+        return out
+    }
+
+    /** Quân BẠN đã ăn = quân màu đối phương bị mất khỏi bàn */
+    fun capturedByPlayer(): List<Int> = capturedOf(1 - playerColor)
+
+    /** Quân MÁY đã ăn = quân màu bạn bị mất khỏi bàn */
+    fun capturedByAi(): List<Int> = capturedOf(playerColor)
+
+    /** Lượt người chơi: tới lượt + không phải chờ máy */
     val playerTurn: Boolean get() = !gameOver && !thinking && pos.turn == playerColor
 
     private val main = Handler(Looper.getMainLooper())
 
     fun pieceAt(s: Int): Int = pos.b[s]
 
+    /** Đang trong pha phải đi quân vừa lật? (ô quân đó) */
+    fun pendingSq(): Int = if (pos.pending >= 0) pos.pending else -1
+
     fun legalFrom(sq: Int): List<Int> {
         if (!playerTurn) return emptyList()
         val pc = pos.b[sq]
-        if (pc == 0 || BanqiC.isHidden(pc) || XqC.colorOf(pc) != playerColor) return emptyList()
-        return pos.legalActions().filter { BanqiC.from(it) == sq }.map { BanqiC.to(it) }.distinct()
+        if (pc == 0 || BanqiC.isHidden(pc)) return emptyList()
+        if (XqC.colorOf(pc) != playerColor) return emptyList()
+        if (pos.pending >= 0 && sq != pos.pending) return emptyList()
+        return pos.genPieceMoves(sq).map { it }.distinct()
     }
 
-    /** Chạm ô úp (không có selection) → lật */
+    /** Chạm quân úp của mình (pha chưa lật) → lật + pending */
     fun tryFlip(sq: Int): Boolean {
-        if (!playerTurn) return false
+        if (!playerTurn || pos.pending >= 0) return false
         val pc = pos.b[sq]
-        if (pc == 0 || !BanqiC.isHidden(pc)) return false
-        val m = BanqiC.mv(sq, sq, flip = true)
+        if (pc == 0 || !BanqiC.isHidden(pc) || BanqiC.colorOf(pc) != playerColor) return false
+        val m = BanqiMV.mv(sq, sq, true)
         if (m !in pos.legalActions()) return false
         applyAction(m, byPlayer = true)
-        if (!gameOver) scheduleAi()
         return true
     }
 
     fun tryMove(from: Int, to: Int): Boolean {
         if (!playerTurn) return false
         val m = pos.legalActions().firstOrNull {
-            !BanqiC.isFlip(it) && BanqiC.from(it) == from && BanqiC.to(it) == to
+            !BanqiMV.isFlip(it) && BanqiMV.from(it) == from && BanqiMV.to(it) == to
         } ?: return false
         applyAction(m, byPlayer = true)
         if (!gameOver) scheduleAi()
@@ -71,7 +104,6 @@ class BanqiController(
         if (!gameOver && !thinking && pos.turn != playerColor) scheduleAi()
     }
 
-    /** Đầu hàng: máy thắng */
     fun resign() {
         if (gameOver) return
         finish(false, "Bạn đã đầu hàng")
@@ -93,11 +125,7 @@ class BanqiController(
                 thinking = false
                 listener.onAiThinking(false)
                 if (!gameOver && mv != null) {
-                    try {
-                        applyAction(mv!!, byPlayer = false)
-                    } catch (e: Throwable) {
-                        CrashLog.log(e)
-                    }
+                    try { applyAction(mv!!, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
                 }
             }
         }.start()
@@ -105,46 +133,53 @@ class BanqiController(
 
     private fun applyAction(m: Int, byPlayer: Boolean) {
         val captured = pos.make(m)
-        actions.add(m)
-        val from = BanqiC.from(m); val to = BanqiC.to(m); val flip = BanqiC.isFlip(m)
-        if (captured != 0) {
-            if (byPlayer) capturedByPlayer.add(captured) else capturedByAi.add(captured)
-        }
+        val from = BanqiMV.from(m); val to = BanqiMV.to(m); val flip = BanqiMV.isFlip(m)
         listener.onPositionChanged()
         listener.onActionApplied(from, to, flip, captured, byPlayer)
-        checkGameEnd(byPlayer)
-    }
-
-    private fun checkGameEnd(byPlayer: Boolean) {
-        if (gameOver) return
-        val legal = pos.legalActions()
-        if (legal.isEmpty()) {
-            // Người đến lượt hết nước → thua (hết quân lật + hết quân đi)
+        // ĂN TƯỚNG = THẮNG NGAY
+        if (captured != 0 && XqC.typeOf(captured) == XqC.K) {
+            finish(byPlayer, if (byPlayer) "Ăn Tướng — bạn thắng!" else "Tướng bị bắt — máy thắng")
+            return
+        }
+        // Sau khi LẬT: quân vừa lật không có nước hợp lệ → MẤT LƯỢT (đổi lượt).
+        // Còn nếu đi được: người lật thì tự đi tiếp (pending); máy lật thì máy
+        // phải TIẾP TỤC đi quân vừa lật → gọi máy thêm một nhịp.
+        if (flip && !gameOver) {
+            if (pos.passIfStuck()) {
+                if (byPlayer) scheduleAi()      // người lật bị kẹt → máy đi tiếp
+            } else if (!byPlayer) {
+                scheduleAi()                    // máy vừa lật, còn nước → máy đi quân đó
+            }
+        }
+        if (!gameOver && pos.legalActions().isEmpty()) {
             val playerWon = pos.turn != playerColor
-            finish(playerWon, if (playerWon) "Đối phương hết nước — bạn thắng!" else "Bạn hết nước đi — máy thắng")
+            finish(playerWon, if (playerWon) "Máy hết nước đi — bạn thắng!" else "Bạn hết nước đi — máy thắng")
         }
     }
 
-    private fun finish(playerWon: Boolean?, reason: String) {
+    private fun finish(playerWon: Boolean, reason: String) {
+        if (gameOver) return
         gameOver = true
+        pos.pending = -1
         Prefs.recordResult(2, difficulty, playerWon)
         listener.onPositionChanged()
         listener.onGameEnd(playerWon, reason)
     }
 
+    /** Đi lại: lùi về đúng thời điểm người chơi chọn nước trước đó
+     *  (hủy cả chuỗi lật+đi của máy sau nước đó). Nếu lùi ra tới lượt
+     *  máy (vd. hủy cả nước mở ván của máy) → gọi máy đi lại, không treo. */
     fun undo(): Boolean {
         if (thinking || pos.undone.isEmpty()) return false
-        // lùi đến lượt của người chơi (thường 2 nước)
-        repeat(2) { if (!pos.undoOne()) return@repeat }
-        actions.clear()
+        var steps = 0
+        while (pos.undoOne()) {
+            steps++
+            if (pos.turn == playerColor && pos.pending < 0) break
+        }
+        if (steps == 0) return false
         gameOver = false
         listener.onPositionChanged()
+        if (pos.turn != playerColor) scheduleAi()
         return true
-    }
-
-    fun moveName(m: Int): String {
-        val f = BanqiC.from(m); val t = BanqiC.to(m)
-        fun nm(s: Int) = "${'a' + BanqiC.col(s)}${8 - BanqiC.row(s)}"
-        return if (BanqiC.isFlip(m)) "lật ${nm(f)}" else "${nm(f)}→${nm(t)}"
     }
 }

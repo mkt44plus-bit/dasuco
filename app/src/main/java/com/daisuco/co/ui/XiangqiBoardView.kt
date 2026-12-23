@@ -10,7 +10,7 @@ import android.graphics.Typeface
  * Bàn cờ tướng 9×10: lưới giao điểm, sông chữ 楚河漢界, cung tướng có chéo,
  * quân tròn đặt trên giao điểm.
  */
-class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
+open class XiangqiBoardView(ctx: Context) : BoardView(ctx) {
 
     companion object {
         const val COLS = 9

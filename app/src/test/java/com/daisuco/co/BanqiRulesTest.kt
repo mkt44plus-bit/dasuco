@@ -1,18 +1,25 @@
 package com.daisuco.co
 
 import com.daisuco.co.engine.banqi.BanqiC
-import com.daisuco.co.engine.banqi.BanqiPosition
+import com.daisuco.co.engine.banqi.BanqiMV
+import com.daisuco.co.engine.banqi.BanqiXQ
 import com.daisuco.co.engine.xiangqi.XqC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Kiểm chứng luật CỜ ÚP */
+/** Kiểm chứng luật CỜ ÚP kiểu VN (quân đi như cờ tướng đầy đủ, ăn Tướng = thắng) */
 class BanqiRulesTest {
 
-    private fun pos(setup: (BanqiPosition) -> Unit, turn: Int = BanqiC.RED): BanqiPosition {
-        val p = BanqiPosition.fresh()
+    private fun fresh(turn: Int = XqC.RED): BanqiXQ {
+        val p = BanqiXQ.fresh()
+        p.turn = turn
+        return p
+    }
+
+    private fun pos(setup: (BanqiXQ) -> Unit, turn: Int = XqC.RED): BanqiXQ {
+        val p = BanqiXQ.fresh()
         java.util.Arrays.fill(p.b, 0)
         setup(p)
         p.turn = turn
@@ -20,147 +27,134 @@ class BanqiRulesTest {
         return p
     }
 
+    private fun open(type: Int, color: Int) = BanqiC.openPiece(type, color)
+    private fun hid(type: Int, color: Int) = BanqiC.hiddenPiece(type, color)
+
+    private fun movesOf(p: BanqiXQ, s: Int): List<Int> =
+        p.legalActions().filter { !BanqiMV.isFlip(it) && BanqiMV.from(it) == s }.map { BanqiMV.to(it) }
+
     @Test
-    fun freshHas32Hidden() {
-        val p = BanqiPosition.fresh()
-        assertEquals(32, p.hiddenCount())
-        val counts = IntArray(8)
-        for (s in 0 until BanqiC.SIZE) counts[XqC.typeOf(p.b[s])]++
-        assertEquals(2, counts[XqC.K])
-        assertEquals(4, counts[XqC.A])
-        assertEquals(4, counts[XqC.E])
-        assertEquals(4, counts[XqC.R])
-        assertEquals(4, counts[XqC.H])
-        assertEquals(4, counts[XqC.C])
-        assertEquals(10, counts[XqC.P])
+    fun freshAllHiddenAtStandardPositions() {
+        val p = fresh()
+        var hidden = 0
+        var reds = 0; var blacks = 0
+        for (s in 0 until 90) {
+            val pc = p.b[s]
+            if (pc != 0) {
+                assertTrue(BanqiC.isHidden(pc)); hidden++
+                if (BanqiC.colorOf(pc) == XqC.RED) reds++ else blacks++
+            }
+        }
+        assertEquals(32, hidden)
+        assertEquals(16, reds); assertEquals(16, blacks)
     }
 
     @Test
-    fun rankRules() {
-        val p = BanqiPosition.fresh()
-        val k = BanqiC.openPiece(XqC.K, BanqiC.RED)
-        val a = BanqiC.openPiece(XqC.A, BanqiC.BLACK)
-        val r = BanqiC.openPiece(XqC.R, BanqiC.RED)
-        val s = BanqiC.openPiece(XqC.P, BanqiC.RED)
-        assertTrue(BanqiC.canCapture(k, a))   // tướng ăn sĩ
-        assertFalse(BanqiC.canCapture(a, k))  // sĩ không ăn tướng
-        assertTrue(BanqiC.canCapture(r, r))   // cùng cấp ăn nhau
-        assertTrue(BanqiC.canCapture(s, k))   // CHỐT ĂN ĐƯỢC TƯỚNG (ngoại lệ)
-        assertFalse(BanqiC.canCapture(s, a))  // chốt không ăn sĩ
-        assertTrue(BanqiC.canCapture(a, r))   // sĩ hạng 2 ăn được xe hạng 4
-    }
-
-    @Test
-    fun cannonRules() {
-        val p = BanqiPosition.fresh()
-        val c = BanqiC.openPiece(XqC.C, BanqiC.RED)
-        val k = BanqiC.openPiece(XqC.K, BanqiC.BLACK)
-        val s = BanqiC.openPiece(XqC.P, BanqiC.BLACK)
-        val a = BanqiC.openPiece(XqC.A, BanqiC.BLACK)
-        // Pháo ăn bằng ngòi: MỌI quân đã lật (kể cả Tướng) TRỪ Chốt
-        assertTrue(BanqiC.cannonCanCapture(k))
-        assertTrue(BanqiC.cannonCanCapture(a))
-        assertTrue(BanqiC.cannonCanCapture(c)) // pháo ăn pháo
-        assertFalse(BanqiC.cannonCanCapture(s))
-        // Chốt không ăn Tướng là chuyện khác: pháo kề chốt vẫn KHÔNG ăn (hạng)
-        assertFalse(BanqiC.canCapture(c, s))
-    }
-
-    @Test
-    fun flipActionBecomesYours() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.hiddenPiece(XqC.R, BanqiC.RED)
-        }, turn = BanqiC.RED)
-        val flip = p.legalActions().firstOrNull { BanqiC.isFlip(it) && BanqiC.from(it) == 0 }
+    fun flipRevealsAndWaitsForMove() {
+        val p = pos({ t ->
+            t.b[44] = hid(XqC.R, XqC.RED)
+        }, turn = XqC.RED)
+        val flip = p.legalActions().firstOrNull { BanqiMV.isFlip(it) && BanqiMV.from(it) == 44 }
         assertTrue(flip != null)
         p.make(flip!!)
-        assertFalse(BanqiC.isHidden(p.b[0]))
-        assertEquals(BanqiC.RED, XqC.colorOf(p.b[0])) // thành màu người lật
-        assertEquals(BanqiC.BLACK, p.turn)
+        assertFalse(BanqiC.isHidden(p.b[44]))
+        assertEquals(44, p.pending)     // phải đi quân vừa lật
+        assertEquals(XqC.RED, p.turn)   // vẫn lượt đỏ
+        assertTrue(p.legalActions().all { BanqiMV.from(it) == 44 && !BanqiMV.isFlip(it) })
     }
 
     @Test
-    fun cannonNeedsScreenAndCannotEatSoldier() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.openPiece(XqC.C, BanqiC.RED)
-            p.b[4] = BanqiC.openPiece(XqC.A, BanqiC.RED)   // ngòi (quân mình — vẫn làm ngòi)
-            p.b[8] = BanqiC.openPiece(XqC.P, BanqiC.BLACK) // chốt đen sau ngòi
-        })
-        val actions = p.legalActions()
-        val eatSoldier = actions.any { !BanqiC.isFlip(it) && BanqiC.from(it) == 0 && BanqiC.to(it) == 8 }
-        assertFalse("Pháo không được ăn Chốt", eatSoldier)
-
-        // Đổi chốt thành TƯỚNG đen → pháo vẫn ăn được (ngòi không xét hạng)
-        p.b[8] = BanqiC.openPiece(XqC.K, BanqiC.BLACK)
-        val actions2 = p.legalActions()
-        val eatKing = actions2.any { !BanqiC.isFlip(it) && BanqiC.from(it) == 0 && BanqiC.to(it) == 8 }
-        assertTrue("Pháo ăn Tướng qua ngòi (không xét hạng)", eatKing)
+    fun hiddenEnemyBlocksAndCannotBeCaptured() {
+        val p = pos({ t ->
+            t.b[45] = open(XqC.R, XqC.RED)   // Xe đỏ (5,0)
+            t.b[36] = hid(XqC.P, XqC.BLACK)  // quân úp đen ngay trước (4,0): chặn, không bị ăn
+            t.b[27] = open(XqC.K, XqC.BLACK) // Tướng đen sau quân úp — Xe không xuyên được
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 45)
+        assertFalse(tos.contains(36)) // không ăn được quân úp
+        assertFalse(tos.contains(27)) // không xuyên qua quân úp
+        assertTrue(tos.contains(46))   // vẫn trượt ngang tự do
     }
 
     @Test
-    fun cannonScreenCanBeHidden() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.openPiece(XqC.C, BanqiC.RED)
-            p.b[4] = BanqiC.hiddenPiece(XqC.R, BanqiC.BLACK) // NGÌI LÀ QUÂN ÚP — vẫn làm ngòi
-            p.b[8] = BanqiC.openPiece(XqC.H, BanqiC.BLACK)   // mã đen sau ngòi → bị ăn
-        })
-        val actions = p.legalActions()
-        assertTrue(actions.any { !BanqiC.isFlip(it) && BanqiC.from(it) == 0 && BanqiC.to(it) == 8 })
+    fun revealedEnemyCanBeCaptured() {
+        val p = pos({ t ->
+            t.b[45] = open(XqC.R, XqC.RED)
+            t.b[36] = open(XqC.P, XqC.BLACK) // đã lật → ăn được
+        }, turn = XqC.RED)
+        assertTrue(movesOf(p, 45).contains(36))
+        val captured = p.make(BanqiMV.mv(45, 36, false))
+        assertEquals(open(XqC.P, XqC.BLACK), captured)
     }
 
     @Test
-    fun hiddenBlocksMovementAndCannotBeCaptured() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.openPiece(XqC.K, BanqiC.RED)
-            p.b[1] = BanqiC.hiddenPiece(XqC.R, BanqiC.BLACK) // quân úp chặn
-        }, turn = BanqiC.RED)
-        val actions = p.legalActions()
-        assertFalse(actions.any { !BanqiC.isFlip(it) && BanqiC.to(it) == 1 })
+    fun knightMovesLikeXiangqiWithLegBlock() {
+        val p = pos({ t ->
+            t.b[40] = open(XqC.H, XqC.RED)  // mã (4,4)
+            t.b[31] = hid(XqC.P, XqC.BLACK) // quân úp ngay chân mã (3,4) → chặn cả 2 nước lên
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 40)
+        assertFalse(tos.contains(21)) // (2,3) bị chặn chân
+        assertFalse(tos.contains(23)) // (2,5) bị chặn chân
+        assertTrue(tos.contains(29))   // (3,2) chân (4,3) trống
+        assertTrue(tos.contains(57))   // (6,3) chân (5,4) trống
     }
 
     @Test
-    fun soldierEatsKingAdjacent() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.openPiece(XqC.P, BanqiC.BLACK)
-            p.b[1] = BanqiC.openPiece(XqC.K, BanqiC.RED)
-        }, turn = BanqiC.BLACK)
-        val actions = p.legalActions().filter { !BanqiC.isFlip(it) }
-        assertTrue(actions.any { BanqiC.from(it) == 0 && BanqiC.to(it) == 1 })
+    fun cannonNeedsScreenForCaptureButSlidesFree() {
+        val p = pos({ t ->
+            t.b[45] = open(XqC.C, XqC.RED)   // pháo (5,0)
+            t.b[36] = open(XqC.P, XqC.BLACK)  // ngòi (4,0)
+            t.b[27] = open(XqC.K, XqC.BLACK)  // Tướng đen sau ngòi (3,0)
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 45)
+        assertFalse(tos.contains(36)) // không vào được ô có quân, không ăn ngòi
+        assertTrue(tos.contains(27))   // ăn Tướng đen qua ngòi
+        assertTrue(tos.contains(46))   // trượt ngang tự do
     }
 
     @Test
-    fun makeCaptureAndUndo() {
-        val p = pos({ p ->
-            p.b[0] = BanqiC.openPiece(XqC.R, BanqiC.RED)
-            p.b[1] = BanqiC.openPiece(XqC.H, BanqiC.BLACK)
-        }, turn = BanqiC.RED)
-        val before = p.copyBoard()
-        val m = p.legalActions().first { !BanqiC.isFlip(it) && BanqiC.to(it) == 1 }
+    fun eatingKingWinsFlagThroughController() {
+        val p = pos({ t ->
+            t.b[45] = open(XqC.R, XqC.RED)
+            t.b[36] = open(XqC.K, XqC.BLACK)
+        }, turn = XqC.RED)
+        val m = p.legalActions().first { !BanqiMV.isFlip(it) && BanqiMV.to(it) == 36 }
         val captured = p.make(m)
-        assertEquals(BanqiC.openPiece(XqC.H, BanqiC.BLACK), captured)
-        assertEquals(BanqiC.openPiece(XqC.R, BanqiC.RED), p.b[1])
-        assertEquals(BanqiC.BLACK, p.turn)
-        p.undoOne()
-        assertEquals(before.toList(), p.b.toList())
-        assertEquals(BanqiC.RED, p.turn)
+        assertEquals(open(XqC.K, XqC.BLACK), captured)
     }
 
     @Test
-    fun aiReturnsLegalAction() {
-        val p = BanqiPosition.fresh()
-        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, BanqiC.RED, 0, 0.0)
+    fun flipWithNoLegalMovesPassesTurn() {
+        val p = pos({ t ->
+            t.b[0] = hid(XqC.K, XqC.RED)     // quân úp TƯỚNG ở góc
+            t.b[1] = open(XqC.P, XqC.BLACK)  // bị chặn cả 2 hướng
+            t.b[9] = open(XqC.P, XqC.BLACK)
+            t.b[88] = open(XqC.R, XqC.BLACK) // đen có nước đi khác
+        }, turn = XqC.RED)
+        val flip = p.legalActions().firstOrNull { BanqiMV.isFlip(it) && BanqiMV.from(it) == 0 }
+        assertTrue(flip != null)
+        p.make(flip!!)
+        assertEquals(XqC.RED, p.turn) // chưa đổi lượt
+        assertTrue(p.passIfStuck())   // tướng vừa lật không đi được → mất lượt
+        assertEquals(XqC.BLACK, p.turn)
+    }
+
+    @Test
+    fun aiReturnsLegalActionAndDoesNotPeek() {
+        val p = fresh(turn = XqC.RED)
+        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.RED, 0, 0.0)
         assertTrue(m != 0)
         assertTrue(m in p.legalActions())
-    }
 
-    @Test
-    fun aiDoesNotPeekHiddenColors() {
-        // 2 thế cờ chỉ khác MÀU của quân úp → AI (không nhìn màu ẩn) phải ra cùng nước
-        val base = BanqiPosition.fresh(); for (i in 0 until BanqiC.SIZE) base.b[i] = BanqiC.hiddenPiece(XqC.P, i % 2); base.turn = BanqiC.RED; base.undone.clear()
-        val p1 = BanqiPosition.fresh(); p1.restore(base.copyBoard(), BanqiC.RED); p1.b[5] = BanqiC.hiddenPiece(XqC.K, BanqiC.BLACK); p1.undone.clear()
-        val p2 = BanqiPosition.fresh(); p2.restore(base.copyBoard(), BanqiC.RED); p2.b[5] = BanqiC.hiddenPiece(XqC.K, BanqiC.RED); p2.undone.clear()
-        val m1 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p1, BanqiC.RED, 0, 0.0)
-        val m2 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p2, BanqiC.RED, 0, 0.0)
-        assertEquals("AI không được nhìn màu quân úp", m1, m2)
+        // Hai bàn GIỐNG HẾT NHAU, chỉ khác LOẠI quân úp của địch → AI ra cùng nước
+        fun fixed(enemyTypeAt0: Int): BanqiXQ {
+            val p2 = fresh(turn = XqC.RED)
+            p2.b[0] = BanqiC.hiddenPiece(enemyTypeAt0, XqC.BLACK)
+            return p2
+        }
+        val a1 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.P), XqC.RED, 0, 0.0)
+        val a2 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.R), XqC.RED, 0, 0.0)
+        assertEquals("AI không được nhìn loại quân úp của đối phương", a1, a2)
     }
 }

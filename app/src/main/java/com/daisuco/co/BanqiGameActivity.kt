@@ -130,6 +130,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
             override fun tryMove(from: Int, to: Int) = controller?.tryMove(from, to) ?: false
             override fun playerColor() = playerColor
             override fun tryFlipTap(sq: Int) = controller?.tryFlip(sq) ?: false
+            override fun pendingSq() = controller?.pendingSq() ?: -1
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
@@ -194,8 +195,8 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
 
     private fun refreshBars() {
         val c = controller ?: return
-        topBar.captured = c.capturedByAi.toIntArray()
-        bottomBar.captured = c.capturedByPlayer.toIntArray()
+        topBar.captured = c.capturedByAi().toIntArray()
+        bottomBar.captured = c.capturedByPlayer().toIntArray()
         bumpActive()
         topBar.bump(); bottomBar.bump()
     }

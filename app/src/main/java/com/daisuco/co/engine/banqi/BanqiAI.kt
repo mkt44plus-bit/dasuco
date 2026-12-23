@@ -3,130 +3,117 @@ package com.daisuco.co.engine.banqi
 import com.daisuco.co.engine.xiangqi.XqC
 
 /**
- * AI Cờ Úp — chơi với THÔNG TIN KHÔNG ĐẦY ĐỦ:
- *  • KHÔNG nhìn màu quân úp. Chỉ biết: quân đã lật + tập hợp các quân chưa lọc ra.
- *  • Đánh giá từng nước:
- *      - Ăn quân: + giá trị quân ăn được
- *      - Đi: điểm nhỏ (tiến về giữa, tránh đứng kề quân địch ăn được mình)
- *      - LẬT: kỳ vọng trung bình trên các quân chưa lọc ra — mỗi quân "hệ" sẽ
- *        thành của mình, trừ đi nguy cơ bị đối phương ăn ngay sau khi lật
- *      - RỦI RO: sau nước đi, cộng trọng số giá trị quân mình đứng trong tầm ăn
- *        của đối phương (kề nhau đúng hạng / pháo có ngòi)
- *  • Độ khó: nhiễu điểm + tỉ lệ "lơ đãng" chọn nước ngẫu nhiên.
+ * AI CỜ ÚP (kiểu VN: quân đi như cờ tướng đầy đủ) — chơi với thông tin KHÔNG ĐẦY ĐỦ:
+ *  • KHÔNG nhìn loại quân úp của mình và đối phương.
+ *  • Chỉ biết: các quân ĐÃ LẬT + bộ quân chưa lọc ra của mình (đếm loại).
+ *  • Chấm điểm từng hành động:
+ *      - ĂN: + giá trị quân ăn (Xe 500, Pháo 300, Mã 280, Tượng 190, Sĩ 170, Tướng 10 000)
+ *      - ĐI thường: điểm tiến về trung tâm + tránh ô bị địch ăn
+ *      - LẬT: kỳ vọng trên các loại quân còn lại của mình — quân tốt thì ưu tiên
+ *        lật ở ô ít nguy cơ bị săn, quân xấu thì lật chỗ an toàn
+ *      - RỦI RO: sau nước đi, cộng giá trị quân mình đứng trong tầm ăn của
+ *        các quân ĐÃ LẬT của đối phương (quân úp của địch không tính trước được)
  */
 object BanqiAI {
+    val VALUE = intArrayOf(0, 10000, 170, 190, 500, 280, 300, 95) // K,A,E,R,H,C,S (theo type XqC)
 
-    /** Bộ quân chưa được lật ra (theo TYPE, màu chưa biết) — suy từ bàn nhìn thấy */
-    private fun unseenTypes(pos: BanqiPosition): IntArray {
+    /** Bộ loại quân CHƯA LẬT của màu `color` (đếm từ bộ đầu trừ các quân đã lật) */
+    private fun unseenTypes(pos: BanqiXQ, color: Int): IntArray {
         val counts = IntArray(8)
-        // Bộ đầy đủ ban đầu: K×2? — đúng ra mỗi loại 2 (đỏ 1 + đen 1), chốt 10
-        counts[XqC.K] = 2; counts[XqC.A] = 4; counts[XqC.E] = 4; counts[XqC.R] = 4
-        counts[XqC.H] = 4; counts[XqC.C] = 4; counts[XqC.P] = 10
-        for (s in 0 until BanqiC.SIZE) {
+        counts[XqC.K] = 1; counts[XqC.A] = 2; counts[XqC.E] = 2
+        counts[XqC.R] = 2; counts[XqC.H] = 2; counts[XqC.C] = 2; counts[XqC.P] = 5
+        for (s in 0 until 90) {
             val pc = pos.b[s]
-            if (pc != 0 && !BanqiC.isHidden(pc)) counts[XqC.typeOf(pc)]--
+            if (pc != 0 && !BanqiC.isHidden(pc) && XqC.colorOf(pc) == color) counts[XqC.typeOf(pc)]--
         }
         return counts
     }
 
-    /** Ô s có bị quân ĐÃ LẬT màu `by` ăn ngay không (cho ước lượng rủi ro) */
-    private fun attackedBy(pos: BanqiPosition, s: Int, by: Int): Boolean {
-        val pc = pos.b[s]
-        if (pc == 0 || BanqiC.isHidden(pc) || XqC.colorOf(pc) == by) return false
-        // Quân kề
-        for (t in pos.neighbors(s)) {
+    /** Ô s có bị quân ĐÃ LẬT màu `by` ăn ngay không (dựa trên nước đi cờ tướng) */
+    private fun attackedBy(pos: BanqiXQ, s: Int, by: Int): Boolean {
+        val saved = pos.b[s]
+        val probe = BanqiC.openPiece(XqC.R, 1 - by) // giả lập quân mồi cùng màu với ô s
+        pos.b[s] = probe
+        for (t in 0 until 90) {
             val q = pos.b[t]
             if (q == 0 || BanqiC.isHidden(q) || XqC.colorOf(q) != by) continue
-            if (XqC.typeOf(q) == XqC.C) continue // pháo không ăn kề (phải có ngòi)
-            if (BanqiC.canCapture(q, pc)) return true
-        }
-        // Pháo có ngòi trên 4 hướng
-        val r = BanqiC.row(s); val c = BanqiC.col(s)
-        for (d in intArrayOf(-BanqiC.COLS, BanqiC.COLS, -1, 1)) {
-            var t = s + d
-            var screen = false
-            while (t in 0 until BanqiC.SIZE) {
-                if (d == -1 && BanqiC.col(t) == BanqiC.COLS - 1) break
-                if (d == 1 && BanqiC.col(t) == 0) break
-                val q = pos.b[t]
-                if (q == 0) { t += d; continue }
-                if (!screen) { screen = true; t += d; continue }
-                // quân sau ngòi
-                if (!BanqiC.isHidden(q) && XqC.colorOf(q) == by && XqC.typeOf(q) == XqC.C &&
-                    BanqiC.canCapture(q, pc)) return true
-                break
+            for (mv in pos.genPieceMoves(t)) {
+                if (BanqiMV.to(mv) == s) {
+                    pos.b[s] = saved
+                    return true
+                }
             }
         }
+        pos.b[s] = saved
         return false
     }
 
-    /** Tổng giá trị quân của `color` đang đứng trong tầm ăn của đối phương */
-    private fun riskOf(pos: BanqiPosition, color: Int): Int {
+    /** Tổng giá trị quân của `color` đang trong tầm ăn của đối phương đã lật */
+    private fun riskOf(pos: BanqiXQ, color: Int): Int {
         var risk = 0
-        for (s in 0 until BanqiC.SIZE) {
+        for (s in 0 until 90) {
             val pc = pos.b[s]
-            if (pc != 0 && !BanqiC.isHidden(pc) && XqC.colorOf(pc) == color &&
-                attackedBy(pos, s, 1 - color)) {
-                risk += (BanqiC.VALUE[XqC.typeOf(pc)] * 0.85f).toInt()
+            if (pc != 0 && !BanqiC.isHidden(pc) && XqC.colorOf(pc) == color) {
+                val t = XqC.typeOf(pc)
+                if (t == XqC.K) continue // tướng bị ăn = thua, xử lý riêng ở capture
+                if (attackedBy(pos, s, 1 - color)) risk += (VALUE[t] * 0.75f).toInt()
             }
         }
         return risk
     }
 
     private fun centerBonus(s: Int): Int {
-        val dr = BanqiC.row(s) - 3.5f; val dc = BanqiC.col(s) - 1.5f
-        return (3f - kotlin.math.sqrt(dr * dr + dc * dc) * 0.6f).toInt().coerceAtLeast(0)
+        val dr = XqC.row(s) - 4.5f; val dc = XqC.col(s) - 4f
+        return (4f - kotlin.math.sqrt(dr * dr + dc * dc) * 0.55f).toInt().coerceAtLeast(0)
     }
 
     /** Chọn hành động cho `me` */
-    fun bestMove(pos: BanqiPosition, me: Int, noise: Int, blunderProb: Double): Int {
+    fun bestMove(pos: BanqiXQ, me: Int, noise: Int, blunderProb: Double): Int {
         val actions = pos.legalActions()
         if (actions.isEmpty()) return 0
-        val unseen = unseenTypes(pos)
+        val unseen = unseenTypes(pos, me)
         val totalUnseen = unseen.sum()
-        val hiddenSquares = ArrayList<Int>()
-        for (s in 0 until BanqiC.SIZE) if (pos.b[s] != 0 && BanqiC.isHidden(pos.b[s])) hiddenSquares.add(s)
-
-        val scored = ArrayList<Triple<Int, Int, Int>>() // (action, score, order)
         val rnd = java.util.Random()
-        for ((idx, m) in actions.withIndex()) {
+
+        val scored = ArrayList<Pair<Int, Int>>() // (action, score)
+        for (m in actions) {
             var score = 0
-            if (BanqiC.isFlip(m)) {
-                // Kỳ vọng trên các quân chưa lọc ra (lật xong sẽ là CỦA MÌNH)
-                val sq = BanqiC.from(m)
+            if (BanqiMV.isFlip(m)) {
+                val sq = BanqiMV.from(m)
+                // Kỳ vọng theo loại quân còn lại (lật xong đi ngay quân đó)
                 if (totalUnseen > 0) {
                     var ev = 0f
                     for (t in 1..7) {
                         if (unseen[t] <= 0) continue
                         val w = unseen[t].toFloat() / totalUnseen
-                        ev += w * (BanqiC.VALUE[t] - 60) // -60: lật xong có thể bị săn
-                    }
-                    // nguy cơ: quân vừa lật tại ô đó có thể bị ăn ngay bởi quân địch kề/ngòi
-                    var threat = 0f
-                    for (t in 1..7) {
-                        if (unseen[t] <= 0) continue
-                        val w = unseen[t].toFloat() / totalUnseen
+                        ev += w * (VALUE[t] * 0.55f + centerBonus(sq) * 0.4f)
+                        // quân quý (Xe/Pháo/Mã) lật ra ngay chỗ bị săn là mất trắng: trừ điểm mạnh
                         val probe = BanqiC.openPiece(t, me)
                         val saved = pos.b[sq]
                         pos.b[sq] = probe
-                        if (attackedBy(pos, sq, 1 - me)) threat += w * BanqiC.VALUE[t] * 0.85f
+                        if (attackedBy(pos, sq, 1 - me)) ev -= w * VALUE[t] * 0.7f
                         pos.b[sq] = saved
                     }
-                    score = (ev - threat).toInt() + centerBonus(sq) / 2
-                } else score = -9999 // hết quân úp thì không thể có nước lật
+                    score = ev.toInt()
+                } else score = -9999
             } else {
-                val from = BanqiC.from(m); val to = BanqiC.to(m)
+                val to = BanqiMV.to(m)
                 val captured = pos.b[to]
-                score += if (captured != 0) BanqiC.VALUE[XqC.typeOf(captured)] else 0
-                score += centerBonus(to) - centerBonus(from)
-                // mô phỏng nước đi rồi đo rủi ro bị phản ăn
+                score += if (captured != 0) {
+                    val vt = XqC.typeOf(captured)
+                    if (vt == XqC.K) VALUE[XqC.K] * 10 // ăn Tướng = thắng
+                    else VALUE[vt]
+                } else 0
+                score += centerBonus(to)
+                // mô phỏng rồi đo rủi ro bị phản ăn
+                val from = BanqiMV.from(m)
                 val savedF = pos.b[from]; val savedT = pos.b[to]
                 pos.b[to] = savedF; pos.b[from] = 0
                 score -= (riskOf(pos, me) * 0.8f).toInt()
                 pos.b[from] = savedF; pos.b[to] = savedT
             }
             score += if (noise > 0) (rnd.nextGaussian() * noise).toInt() else 0
-            scored.add(Triple(m, score, idx))
+            scored.add(Pair(m, score))
         }
         scored.sortByDescending { it.second }
         var chosen = scored[0]
