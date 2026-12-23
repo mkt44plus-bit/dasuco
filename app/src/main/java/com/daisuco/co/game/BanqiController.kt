@@ -104,9 +104,18 @@ class BanqiController(
 
     private var aiRetries = 0
 
+    /** Nhịp suy nghĩ tối thiểu ~5s/nước để người chơi có thời gian phân tích thế cờ */
+    private val MIN_THINK_MS = 5000L
+
+    /** Hủy mọi việc máy còn treo (gọi trước khi tạo ván mới) */
+    fun cancelPending() {
+        main.removeCallbacksAndMessages(null)
+    }
+
     private fun scheduleAi() {
         thinking = true
         listener.onAiThinking(true)
+        val t0 = System.currentTimeMillis()
         Thread {
             var mv: Int? = null
             try {
@@ -134,17 +143,26 @@ class BanqiController(
                 CrashLog.log(e)
             }
             main.post {
-                thinking = false
-                listener.onAiThinking(false)
-                if (gameOver) return@post
-                if (mv != null) {
-                    aiRetries = 0
-                    try { applyAction(mv!!, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
-                } else if (pos.turn != playerColor && aiRetries < 5) {
-                    // AI lỗi: gọi lại vài nhịp — tuyệt đối không đứng máy
-                    aiRetries++
-                    main.postDelayed({ if (!gameOver && !thinking && pos.turn != playerColor) scheduleAi() }, 250)
+                if (gameOver) {
+                    thinking = false
+                    listener.onAiThinking(false)
+                    return@post
                 }
+                // Giữ nhịp: máy luôn "suy nghĩ" đủ ~5s rồi mới đi
+                val wait = (MIN_THINK_MS - (System.currentTimeMillis() - t0)).coerceAtLeast(0L)
+                main.postDelayed({
+                    thinking = false
+                    listener.onAiThinking(false)
+                    if (gameOver) return@postDelayed
+                    if (mv != null) {
+                        aiRetries = 0
+                        try { applyAction(mv!!, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
+                    } else if (pos.turn != playerColor && aiRetries < 5) {
+                        // AI lỗi: gọi lại vài nhịp — tuyệt đối không đứng máy
+                        aiRetries++
+                        main.postDelayed({ if (!gameOver && !thinking && pos.turn != playerColor) scheduleAi() }, 250)
+                    }
+                }, wait)
             }
         }.start()
     }

@@ -122,6 +122,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
     }
 
     private fun newGame() {
+        controller?.cancelPending() // hủy nước máy còn treo từ ván cũ
         controller = BanqiController(playerColor, difficulty, this)
         board.adapter = object : com.daisuco.co.ui.BoardView.Adapter {
             override fun isPlayerTurn() = controller?.playerTurn ?: false
