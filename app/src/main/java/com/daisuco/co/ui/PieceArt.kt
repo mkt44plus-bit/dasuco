@@ -332,7 +332,7 @@ object PieceArt {
         // 5) CHỮ THƯ PHÁP DÀY: nét to (stroke dày) + bóng sáng dưới chân nét
         val ti = piece and 7
         val ch = if (red) xqCharsRed[ti - 1] else xqCharsBlack[ti - 1]
-        val textSize = r * 1.05f
+        val textSize = r * 0.94f
         val baseline = cy - (xqText.descent() + xqText.ascent()) / 2f
         val mainColor = if (red) 0xFFB4281C.toInt() else 0xFF231C13.toInt()
         xqText.textSize = textSize
