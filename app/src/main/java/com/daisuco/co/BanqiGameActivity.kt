@@ -134,7 +134,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
-        topBar.name = "Máy • ${Strength.diffName(difficulty)}"
+        topBar.name = "${Strength.diffName(difficulty)}"
         topBar.sideText = if (playerColor == 0) "Quân Đen" else "Quân Đỏ"
         topBar.avatarPiece = if (playerColor == 0) XqC.bp(XqC.K) else XqC.rp(XqC.K)
         bottomBar.name = "Bạn"

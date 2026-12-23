@@ -144,7 +144,7 @@ class GameActivity : Activity(), GameController.Listener {
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
-        topBar.name = "Máy • ${Strength.diffName(difficulty)}"
+        topBar.name = "${Strength.diffName(difficulty)}"
         topBar.sideText = if (gameType == 0) (if (playerColor == 0) "Quân Đen" else "Quân Trắng") else (if (playerColor == 0) "Quân Đen" else "Quân Đỏ")
         topBar.avatarPiece = if (gameType == 0) C.bp(C.K) else XqC.bp(XqC.K)
         bottomBar.name = "Bạn"
