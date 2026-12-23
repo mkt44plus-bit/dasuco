@@ -233,9 +233,25 @@ class BanqiRulesTest {
     }
 
     @Test
+    fun daiSuAiRespondsWithinBudget() {
+        // Ván giữa career: chơi 6 nước random rồi đo thời gian AI Đại sư suy nghĩ
+        val p = fresh(turn = XqC.RED)
+        val rnd = java.util.Random(7)
+        repeat(6) {
+            val acts = p.legalActions()
+            if (acts.isNotEmpty()) p.make(acts[rnd.nextInt(acts.size)])
+        }
+        val t0 = System.currentTimeMillis()
+        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.BLACK, 1, 0f)
+        val ms = System.currentTimeMillis() - t0
+        assertTrue(m != 0)
+        assertTrue("Đại sư suy nghĩ quá lâu: $ms ms", ms < 8000)
+    }
+
+    @Test
     fun aiReturnsLegalActionAndDoesNotPeek() {
         val p = fresh(turn = XqC.RED)
-        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.RED, 0, 0.0)
+        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.RED, 0, 0f)
         assertTrue(m != 0)
         assertTrue(m in p.legalActions())
 
@@ -247,8 +263,8 @@ class BanqiRulesTest {
             p2.b[0] = BanqiC.hiddenPiece(enemyTypeAt0, XqC.BLACK)
             return p2
         }
-        val a1 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.P), XqC.RED, 0, 0.0)
-        val a2 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.R), XqC.RED, 0, 0.0)
+        val a1 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.P), XqC.RED, 0, 0f)
+        val a2 = com.daisuco.co.engine.banqi.BanqiAI.bestMove(fixed(XqC.R), XqC.RED, 0, 0f)
         assertEquals("AI không được nhìn loại quân úp của đối phương", a1, a2)
     }
 

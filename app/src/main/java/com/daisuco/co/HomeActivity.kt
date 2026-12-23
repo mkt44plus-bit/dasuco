@@ -111,7 +111,7 @@ class HomeActivity : Activity() {
     }
 
     private fun learnText(): String {
-        val n = Learning.count(0) + Learning.count(1)
+        val n = Learning.count(0) + Learning.count(1) + Learning.count(2)
         return if (n > 0) "— 🧠 Kho thế áp đảo: AI đã tự học $n thế, không thể xoá —"
         else "— 🧠 AI tự học thế cờ mới sau mỗi ván đấu —"
     }

@@ -100,6 +100,21 @@ class BanqiXQ {
             }
             return p
         }
+
+        /** Hash bỏ qua LOẠI quân úp (chỉ thấy ô úp + màu): dùng cho học thế
+         *  và seed AI — ván xáo khác nhau nhưng thế ngửa giống nhau vẫn khớp */
+        fun blindHash(board: IntArray, turn: Int): Int {
+            var h = turn * 131 + 7
+            for (sq in 0 until 90) {
+                val pc = board[sq]
+                h = h * 31 + when {
+                    pc == 0 -> 1
+                    BanqiC.isHidden(pc) -> sq * 5 + BanqiC.colorOf(pc) * 2 + 3
+                    else -> pc * 31 + sq
+                }
+            }
+            return h
+        }
     }
 
     fun copyBoard(): IntArray = b.copyOf()

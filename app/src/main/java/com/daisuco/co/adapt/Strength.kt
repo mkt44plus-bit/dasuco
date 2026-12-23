@@ -33,8 +33,9 @@ object Strength {
     /** Mức cơ bản theo cấp (bias dịch quanh mức này) */
     fun base(diff: Int): Double = if (diff == DAI_SU) 6.5 else 1.5
 
-    /** Tỉ lệ thắng MỤC TIÊU của người chơi (hội tụ Robbins–Monro) */
-    fun targetWin(diff: Int): Double = if (diff == DAI_SU) 0.15 else 0.50
+    /** Tỉ lệ thắng MỤC TIÊU của người chơi (hội tụ Robbins–Monro):
+     *  Tập sự 50/50 — Đại sư người chơi chỉ thắng 5–10% (chọn 8%) */
+    fun targetWin(diff: Int): Double = if (diff == DAI_SU) 0.08 else 0.50
 
     /** Biên bias được phép dịch quanh mức cơ bản */
     fun biasRange(diff: Int): Float = if (diff == DAI_SU) 2.0f else 2.2f

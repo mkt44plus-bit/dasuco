@@ -2,6 +2,7 @@ package com.daisuco.co.game
 
 import android.os.Handler
 import android.os.Looper
+import com.daisuco.co.adapt.Learning
 import com.daisuco.co.adapt.Strength
 import com.daisuco.co.engine.banqi.BanqiAI
 import com.daisuco.co.engine.banqi.BanqiMV
@@ -63,6 +64,10 @@ class BanqiController(
     fun inCheckPlayer(): Boolean = !gameOver && pos.inCheck(playerColor)
 
     private val main = Handler(Looper.getMainLooper())
+    private val rnd = java.util.Random()
+
+    /** Nhật ký nước đi (from,to) theo thứ tự — dùng để học thế sau ván */
+    private val moveLog = ArrayList<Pair<Int, Int>>()
 
     fun pieceAt(s: Int): Int = pos.b[s]
 
@@ -105,8 +110,25 @@ class BanqiController(
         Thread {
             var mv: Int? = null
             try {
-                val params = Strength.compute(difficulty, Prefs.bias(2, difficulty))
-                mv = BanqiAI.bestMove(pos, 1 - playerColor, params.noise, params.blunder)
+                val bias = Prefs.bias(2, difficulty)
+                // 0) KHO THẾ ĐÃ HỌC (kể cả thế thắng của NGƯỜI CHƠI) — gặp lại thế cũ thì đi theo
+                val legal = pos.legalActions()
+                if (legal.isNotEmpty()) {
+                    val hash = pos.b.contentHashCode() * 31 + pos.turn
+                    val learned = Learning.candidatesAt(2, hash).mapNotNull { tk ->
+                        val f = tk.substringBefore("-").toIntOrNull()
+                        val t = tk.substringAfter("-").toIntOrNull()
+                        if (f == null || t == null) null
+                        else legal.firstOrNull { BanqiMV.from(it) == f && BanqiMV.to(it) == t }
+                    }
+                    val followProb = if (difficulty == Strength.DAI_SU) 0.9 else 0.35
+                    mv = if (learned.isNotEmpty() && rnd.nextDouble() < followProb) {
+                        learned[rnd.nextInt(learned.size)]
+                    } else {
+                        // 1) TÌM KIẾM lấy mẫu alpha-beta
+                        BanqiAI.bestMove(pos, 1 - playerColor, difficulty, bias)
+                    }
+                }
             } catch (e: Throwable) {
                 android.util.Log.e("BanqiCtl", "AI error", e)
                 CrashLog.log(e)
@@ -130,6 +152,7 @@ class BanqiController(
     private fun applyAction(m: Int, byPlayer: Boolean) {
         val captured = pos.make(m)
         val from = BanqiMV.from(m); val to = BanqiMV.to(m); val blind = BanqiMV.isBlind(m)
+        moveLog.add(from to to)
         listener.onPositionChanged()
         listener.onActionApplied(from, to, blind, captured, byPlayer)
         // ĂN TƯỚNG (quân úp đi mù trúng tướng) = THẮNG NGAY
@@ -158,6 +181,18 @@ class BanqiController(
         if (gameOver) return
         gameOver = true
         Prefs.recordResult(2, difficulty, playerWon)
+        // LUÔN LUÔN HỌC HỎI: nạp các thế (vị trí → nước) của bên THẮNG vào kho cờ úp.
+        // Người thắng thì học chính nước đi của người chơi để ván sau máy đi giống.
+        try {
+            val winnerColor = if (playerWon) playerColor else 1 - playerColor
+            val entries = ArrayList<Pair<Int, String>>()
+            for (i in 0 until minOf(moveLog.size, pos.undone.size)) {
+                val snap = pos.undone[i]
+                if (snap.second != winnerColor) continue
+                entries.add(snap.first.contentHashCode() * 31 + snap.second to "${moveLog[i].first}-${moveLog[i].second}")
+            }
+            Learning.learnPositions(2, entries.take(40))
+        } catch (e: Throwable) { CrashLog.log(e) }
         listener.onPositionChanged()
         listener.onGameEnd(playerWon, reason)
     }
@@ -168,6 +203,7 @@ class BanqiController(
         var steps = 0
         while (pos.undoOne()) {
             steps++
+            moveLog.removeLastOrNull()
             if (pos.turn == playerColor) break
         }
         if (steps == 0) return false

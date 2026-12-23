@@ -42,6 +42,19 @@ object Learning {
             return true
         }
 
+        /** Nạp hàng loạt, chỉ lưu 1 lần — dùng khi học cả ván */
+        @Synchronized fun addAll(newLines: List<String>): Int {
+            var added = 0
+            for (line in newLines) {
+                if (lines.size >= MAX_LINES) break
+                if (lines.contains(line)) continue
+                lines.add(line)
+                added++
+            }
+            if (added > 0) { dirty = true; save() }
+            return added
+        }
+
         @Synchronized private fun save() {
             if (!dirty) return
             try {
@@ -63,7 +76,11 @@ object Learning {
     private fun store(gameType: Int): Store = stores.getOrPut(gameType) {
         val dir = appDir ?: java.io.File(".")
         // Tên file ổn định theo loại cờ — KHÔNG có hàm xoá nào thao tác các file này
-        val name = if (gameType == 0) "kho_the_ap_dao_covua.dat" else "kho_the_ap_dao_cotuong.dat"
+        val name = when (gameType) {
+            0 -> "kho_the_ap_dao_covua.dat"
+            1 -> "kho_the_ap_dao_cotuong.dat"
+            else -> "kho_the_ap_dao_couup.dat"
+        }
         val main = java.io.File(dir, name)
         val backup = java.io.File(dir, "$name.bak")
         Store(main, backup).also { it.load() }
@@ -102,6 +119,36 @@ object Learning {
             if (ok) {
                 val next = tokens[historyNames.size]
                 if (!out.contains(next)) out.add(next)
+            }
+        }
+        return out
+    }
+
+    // ---------- KHO CỜ ÚP: học theo VỊ TRÍ (hash bàn) ----------
+    // Cờ úp xáo quân mỗi ván nên không thể khớp theo chuỗi nước như cờ tướng.
+    // Thay vào đó: mỗi THẾ (hash bàn + lượt) → nước đi của bên THẮNG ván đó.
+    // AI gặp lại thế tương tự sẽ đi theo nước đã được chứng minh ăn tiền.
+
+    /** Nạp hàng loạt entry (hash bàn → nước "f-t"). Trả về số thế MỚI đã học. */
+    fun learnPositions(gameType: Int, entries: List<Pair<Int, String>>): Int {
+        if (entries.isEmpty()) return 0
+        val st = store(gameType)
+        val lines = ArrayList<String>(entries.size)
+        for ((hash, mv) in entries) lines.add("H|$hash|$mv")
+        return st.addAll(lines)
+    }
+
+    /** Các nước đã học cho thế có hash tương ứng */
+    fun candidatesAt(gameType: Int, hash: Int): List<String> {
+        val st = store(gameType)
+        if (st.lines.isEmpty()) return emptyList()
+        val out = ArrayList<String>()
+        val prefix = "H|$hash|"
+        val snapshot = synchronized(st) { st.lines.toList() }
+        for (line in snapshot) {
+            if (line.startsWith(prefix)) {
+                val mv = line.substring(prefix.length)
+                if (!out.contains(mv)) out.add(mv)
             }
         }
         return out
