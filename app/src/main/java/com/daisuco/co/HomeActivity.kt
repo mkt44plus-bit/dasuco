@@ -101,22 +101,8 @@ class HomeActivity : Activity() {
             0, XqC.rp(XqC.K)
         ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
 
-        // Chân trang: kiểm tra cập nhật + phiên bản
-        val foot = LinearLayout(this)
-        foot.orientation = LinearLayout.HORIZONTAL
-        foot.gravity = Gravity.CENTER_VERTICAL
-        val updateBtn = Ui.goldButton(this, "⬇  Kiểm tra cập nhật")
-        updateBtn.setOnClickListener {
-            SoundFx.play(SoundFx.SELECT)
-            Toast.makeText(this, "Đang kiểm tra…", Toast.LENGTH_SHORT).show()
-            checkUpdate(auto = false)
-        }
-        foot.addView(updateBtn, LinearLayout.LayoutParams(0, -2, 1.6f))
-        val ver = Ui.text(this, "v${BuildConfig.VERSION_NAME}", 12, Ui.TEXT_DIM, serif = true)
-        ver.gravity = Gravity.CENTER
-        foot.addView(ver, LinearLayout.LayoutParams(0, -2, 1f))
-        col.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18).toInt() })
-
+        // Cập nhật: tự kiểm tra khi mở app (có bản mới → hiện thoại cài ngay);
+        // không còn nút kiểm tra thủ công ani chữ phiên bản
         setContentView(root)
         root.setOnApplyWindowInsetsListener { v, insets ->
             v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
