@@ -2,22 +2,14 @@ package com.daisuco.co.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.view.MotionEvent
 
 /**
- * Bàn cờ 9×10 cho CỜ ÚP (dùng lại bàn cờ tướng + vẽ quân úp mặt sau).
- * Chạm quân ÚP của mình = chọn ô ĐI MÙ (quân đi theo luật ô danh nghĩa, đến
- * nơi mở mặt ngẫu nhiên); chạm LẠI quân đó = LẬT tại chỗ; chạm quân đã lật = đi/ăn.
+ * Bàn cờ 9×10 cho CỜ ÚP kiểu Ziga (dùng lại bàn cờ tướng + vẽ quân úp mặt sau).
+ * Chạm quân ÚP của mình = hiện các ô ĐI MÙ (quân đi theo luật ô danh nghĩa,
+ * đến nơi mở mặt ngẫu nhiên); chạm quân đã lật = đi/ăn bình thường.
  */
 class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
-
-    /** Adapter thêm lật quân cho cờ úp */
-    interface BanqiTap {
-        fun tryFlipTap(sq: Int): Boolean
-        /** Pha pending: ô quân vừa lật đang phải đi */
-        fun pendingSq(): Int
-    }
 
     override fun drawPieceRaw(canvas: Canvas, piece: Int, x: Float, y: Float, scale: Float) {
         val r = pieceDrawSize() / 2f * scale
@@ -50,28 +42,9 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
                 if (selected >= 0 && targets.contains(sq)) {
                     if (ad.tryMove(selected, sq)) { clearSel(); invalidate(); return true }
                 }
-                val tap = ad as? BanqiTap
-                // Quân úp CỦA MÌNH (chưa pending): chạm 1 = chọn ô ĐI MÙ; chạm LẠI = LẬT tại chỗ
-                if (pc != 0 && com.daisuco.co.engine.banqi.BanqiC.isHidden(pc) && tap != null &&
-                    (com.daisuco.co.engine.banqi.BanqiC.colorOf(pc)) == ad.playerColor() &&
-                    tap.pendingSq() < 0 && ad.isPlayerTurn()
-                ) {
-                    if (selected == sq) {
-                        // Lật xong: KHÔNG clearSel — selectPending (gọi trong callback)
-                        // đã chọn sẵn quân vừa lật kèm các ô đi; xóa là mất chuẩn pending!
-                        if (tap.tryFlipTap(sq)) { invalidate(); return true }
-                        return true
-                    }
-                    select(sq)
-                    dragging = true; dragSq = sq
-                    dragX = e.x; dragY = e.y
-                    invalidate()
-                    return true
-                }
-                // Quân của mình đã lật → chọn (kể cả pha pending)
+                // Quân CỦA MÌNH (úp hay ngửa): chọn — quân úp hiện ô đi mù
                 if (pc != 0 && ad.isPlayerTurn() &&
-                    (com.daisuco.co.engine.banqi.BanqiC.colorOf(pc)) == ad.playerColor() &&
-                    !com.daisuco.co.engine.banqi.BanqiC.isHidden(pc)
+                    (com.daisuco.co.engine.banqi.BanqiC.colorOf(pc)) == ad.playerColor()
                 ) {
                     select(sq)
                     dragging = true; dragSq = sq
@@ -79,10 +52,7 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
                     invalidate()
                     return true
                 }
-                clearSel()
-                // Đang phải đi quân vừa lật (pending): bấm đâu cũng đưaSelection về quân đó
-                val psq = tap?.pendingSq() ?: -1
-                if (psq >= 0 && ad.isPlayerTurn()) select(psq) else invalidate()
+                clearSel(); invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -116,7 +86,7 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
         targets = emptyList()
     }
 
-    /** Pha pending: tự chọn quân vừa lật để người chơi thấy ngay quân đó phải đi */
+    /** Dọn/đặt selection từ ngoài (mặc định -1 = xóa) */
     fun selectPending(sq: Int) {
         if (sq < 0) { clearSel(); invalidate(); return }
         selected = sq

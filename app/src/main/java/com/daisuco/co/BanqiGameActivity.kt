@@ -123,14 +123,12 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
 
     private fun newGame() {
         controller = BanqiController(playerColor, difficulty, this)
-        board.adapter = object : com.daisuco.co.ui.BoardView.Adapter, BanqiBoardView.BanqiTap {
+        board.adapter = object : com.daisuco.co.ui.BoardView.Adapter {
             override fun isPlayerTurn() = controller?.playerTurn ?: false
             override fun pieceAt(sq: Int) = controller?.pieceAt(sq) ?: 0
             override fun legalFrom(sq: Int) = controller?.legalFrom(sq) ?: emptyList()
             override fun tryMove(from: Int, to: Int) = controller?.tryMove(from, to) ?: false
             override fun playerColor() = playerColor
-            override fun tryFlipTap(sq: Int) = controller?.tryFlip(sq) ?: false
-            override fun pendingSq() = controller?.pendingSq() ?: -1
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
@@ -150,20 +148,15 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
     // ---------------- Listener ----------------
     override fun onPositionChanged() { runOnUiThread { refreshBars(); updateStatus() } }
 
-    override fun onActionApplied(from: Int, to: Int, flip: Boolean, captured: Int, byPlayer: Boolean) {
+    override fun onActionApplied(from: Int, to: Int, blind: Boolean, captured: Int, byPlayer: Boolean) {
         runOnUiThread {
             SoundFx.play(when {
                 captured != 0 -> SoundFx.CAPTURE
-                flip -> SoundFx.SELECT
+                blind -> SoundFx.SELECT
                 else -> SoundFx.MOVE
             })
             board.animateMove(controller?.pieceAt(to) ?: return@runOnUiThread, from, to, captured != 0)
-            if (flip && byPlayer) {
-                // Người vừa lật: chọn sẵn quân vừa lật, hiện luôn các ô đi được
-                board.selectPending(controller?.pendingSq() ?: -1)
-            } else {
-                board.selectPending(-1) // nước máy / nước thường: dọn selection cũ
-            }
+            board.selectPending(-1) // dọn selection, nước kế tiếp tự chọn lại
             refreshBars(); updateStatus()
             bumpActive()
         }
@@ -187,6 +180,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         statusText.text = when {
             c.gameOver -> "Kết thúc ván"
             c.thinking -> ""
+            c.inCheckPlayer() -> "Chiếu! Bạn cần thoát chiếu"
             c.playerTurn -> ""
             else -> "Tới lượt máy"
         }

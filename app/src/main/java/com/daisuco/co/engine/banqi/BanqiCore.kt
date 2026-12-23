@@ -3,21 +3,22 @@ package com.daisuco.co.engine.banqi
 import com.daisuco.co.engine.xiangqi.XqC
 
 /**
- * CỜ ÚP kiểu VIỆT NAM — bàn 9×10 đầy đủ, quân đứng vị trí cờ tướng chuẩn,
- * TẤT CẢ úp mặt và LOẠI QUÂN được XÁO NGẪU NHIÊN trong mỗi bên:
- *  • LẬT 1 quân úp của mình → mở mặt LOẠI THẬT (bất ngờ) rồi ĐI NGAY quân đó
- *    (nếu không có nước đi hợp lệ cho quân vừa lật → mất lượt)
- *  • HOẶC ĐI MÙ 1 quân úp của mình: quân đi theo luật của Ô nó đang đứng
- *    (ô tốt tiến 1, ô mã đi chữ L, ô xe đi thẳng…); đến nơi quân MỞ MẶT ra
- *    loại thật ngẫu nhiên — đi ô tốt mà lộ ra MÃ!
- *  • HOẶC đi/ăn 1 quân ĐÃ LẬT của mình — đi TỰ DO khắp bàn theo hình nước
- *    của quân đó: sĩ chéo 1 ô không nhốt trong cung, tượng chéo 2 ô QUA SÔNG
- *    được (vẫn cản mắt), tướng 1 ô thẳng không còn bó trong cung
- *  • ĂN NHƯ CỜ TƯỚNG THƯỜNG: quân địch CÒN ÚP cũng ăn được (không biết ăn
- *    trúng gì — ăn trúng Tướng úp = thắng luôn!); quân nhà dù úp chỉ chặn
- *  • Quân úp vẫn làm ngòi pháo, cản chân mã, chắn mắt tượng bình thường
- *  • ĂN TƯỚNG = THẮNG NGAY (không có chiếu/bí kiểu cờ thường)
- *  • Hết nước đi (không lật được, không đi được) = thua
+ * CỜ ÚP kiểu ZIGA — bàn 9×10 chuẩn:
+ *  • 2 quân TƯỚNG NGỬA MẶT sẵn đúng vị trí cung; 30 quân còn lại XÁO NGẪU
+ *    NHIÊN và úp mặt trên các ô xuất phát còn lại (mỗi bên 15 quân).
+ *  • Quân úp chỉ có một cách hành động: ĐI MÙ — nước đầu đi theo luật của Ô
+ *    nó đang đứng (ô tốt tiến 1, ô mã chữ L, ô xe thẳng…); đến nơi quân MỞ
+ *    MẶT ra loại thật (hóa kiếp) — đi ô tốt mà lộ ra MÃ!
+ *  • Quân đã lật đi theo đúng hình nước của quân đó, nhưng TỰ DO VÙNG:
+ *    sĩ chéo 1 ô khắp bàn (Sĩ chiến), tượng chéo 2 ô QUA SÔNG (vẫn cản mắt),
+ *    mã chữ L, xe thẳng, pháo trượt + ăn qua ngòi, tốt tiến/ngang sau sông.
+ *  • TƯỚNG vẫn 1 ô thẳng trong cung + cấm LỘ MẶT (2 tướng không được nhìn
+ *    nhau trên cột trống).
+ *  • Ăn quân: quân địch CÒN ÚP cũng ăn được; quân nhà dù úp chỉ chặn.
+ *  • CÓ CHIẾU: sau mỗi nước, nếu Tướng mình bị quân ngửa của địch tấn công
+ *    (gồm lộ tướng) thì bắt buộc thoát chiếu; không thoát được = CHIẾU BÍ thua.
+ *    Ăn trúng Tướng bằng quân úp đi mù = thắng luôn.
+ *  • Hết nước đi (không có nước hợp lệ nào) = thua.
  *
  * Mã quân: type 1..7 của XqC + màu<<3 + bit ẨN<<4 (0x10).
  */
@@ -33,42 +34,41 @@ object BanqiC {
     fun openPiece(type: Int, color: Int) = type or (color shl 3)
 }
 
-/** Mã nước cờ úp: from | to<<7 | flip<<14 | blind<<15 */
+/** Mã nước cờ úp: from | to<<7 | blind<<15 */
 object BanqiMV {
-    fun mv(from: Int, to: Int, flip: Boolean, blind: Boolean = false): Int =
-        from or (to shl 7) or (if (flip) (1 shl 14) else 0) or (if (blind) (1 shl 15) else 0)
+    fun mv(from: Int, to: Int, blind: Boolean = false): Int =
+        from or (to shl 7) or (if (blind) (1 shl 15) else 0)
     fun from(m: Int) = m and 127
     fun to(m: Int) = (m shr 7) and 127
-    fun isFlip(m: Int) = (m shr 14) and 1 == 1
     fun isBlind(m: Int) = (m shr 15) and 1 == 1
 }
 
 class BanqiXQ {
     val b = IntArray(90)
     var turn = XqC.RED
-    var pending = -1          // ô quân vừa lật, phải đi quân đó (nếu có nước)
-    val undone = ArrayList<Triple<IntArray, Int, Int>>() // (bàn, pending, turn)
+    val undone = ArrayList<Pair<IntArray, Int>>() // (bàn, lượt)
 
-    /** Setup chuẩn cờ tướng, tất cả úp mặt, XÁO LOẠI QUÂN ngẫu nhiên trong mỗi bên */
     companion object {
         private val BACK = intArrayOf(XqC.R, XqC.H, XqC.E, XqC.A, XqC.K, XqC.A, XqC.E, XqC.H, XqC.R)
 
-        /** 32 ô xuất phát chuẩn, chia theo bên */
+        fun generalSquare(color: Int): Int = if (color == XqC.BLACK) 4 else 85
+
+        /** 15 ô xuất phát KHÔNG phải ô tướng, chia theo bên */
         private fun squaresOf(color: Int): ArrayList<Int> {
             val out = ArrayList<Int>()
             val backRow = if (color == XqC.BLACK) 0 else 9
             val cannonRow = if (color == XqC.BLACK) 2 else 7
             val pawnRow = if (color == XqC.BLACK) 3 else 6
-            for (c in 0 until 9) out.add(backRow * 9 + c)
+            for (c in 0 until 9) if (c != 4) out.add(backRow * 9 + c)
             out.add(cannonRow * 9 + 1); out.add(cannonRow * 9 + 7)
             for (c in 0 until 9 step 2) out.add(pawnRow * 9 + c)
             return out
         }
 
-        /** Bộ 16 loại quân của một bên, xáo ngẫu nhiên */
+        /** 15 loại quân (không có tướng) xáo ngẫu nhiên */
         private fun shuffledTypes(): ArrayList<Int> {
             val set = ArrayList<Int>()
-            BACK.forEach { set.add(it) }
+            for (i in BACK.indices) if (i != 4) set.add(BACK[i])
             set.add(XqC.C); set.add(XqC.C)
             repeat(5) { set.add(XqC.P) }
             set.shuffle()
@@ -88,9 +88,13 @@ class BanqiXQ {
 
         fun fresh(): BanqiXQ {
             val p = BanqiXQ()
+            // 2 tướng NGỬA MẶT đúng vị trí cung
+            p.b[generalSquare(XqC.BLACK)] = BanqiC.openPiece(XqC.K, XqC.BLACK)
+            p.b[generalSquare(XqC.RED)] = BanqiC.openPiece(XqC.K, XqC.RED)
+            // 30 quân còn lại úp + xáo trong mỗi bên
             val redSq = squaresOf(XqC.RED); val blackSq = squaresOf(XqC.BLACK)
             val redT = shuffledTypes(); val blackT = shuffledTypes()
-            for (i in 0 until 16) {
+            for (i in 0 until 15) {
                 p.b[redSq[i]] = BanqiC.hiddenPiece(redT[i], XqC.RED)
                 p.b[blackSq[i]] = BanqiC.hiddenPiece(blackT[i], XqC.BLACK)
             }
@@ -100,17 +104,21 @@ class BanqiXQ {
 
     fun copyBoard(): IntArray = b.copyOf()
 
-    fun restore(board: IntArray, pending: Int, turn: Int) {
+    fun restore(board: IntArray, turn: Int) {
         System.arraycopy(board, 0, b, 0, 90)
-        this.pending = pending
         this.turn = turn
     }
 
-    fun snapshot(): Triple<IntArray, Int, Int> = Triple(copyBoard(), pending, turn)
+    /** Ô Tướng của màu color (-1 nếu tướng đã bị ăn) */
+    fun generalOf(color: Int): Int {
+        for (s in 0 until 90) if (b[s] == BanqiC.openPiece(XqC.K, color)) return s
+        return -1
+    }
 
-    /** Nước đi của quân tại s (luật cờ tướng đầy đủ).
+    /** Nước đi của quân tại s (luật cờ úp kiểu Ziga).
      *  Quân đã lật: đi theo LOẠI THẬT. Quân úp + assumeType>0: đi theo loại danh nghĩa (đi mù).
-     *  Đích hợp lệ: ô trống HOẶC quân địch ĐÃ LẬT. Quân úp chỉ chặn. */
+     *  Sĩ chiến / tượng chiến qua sông; tướng 1 ô thẳng trong cung.
+     *  Đích hợp lệ: ô trống HOẶC quân địch (úp hay ngửa đều ăn được). Quân nhà chỉ chặn. */
     fun genPieceMoves(s: Int, assumeType: Int = 0): ArrayList<Int> {
         val out = ArrayList<Int>()
         val pc = b[s]
@@ -131,13 +139,13 @@ class BanqiXQ {
                 if (t < 0 || t >= 90) continue
                 if (d == -1 && c == 0) continue
                 if (d == 1 && c == 8) continue
-                push(t) // tướng đi 1 ô thẳng khắp bàn, không còn bó trong cung
+                if (XqC.inPalace(t, stm)) push(t)
             }
             XqC.A -> for (d in intArrayOf(-10, -8, 8, 10)) {
                 val t = s + d
                 if (t < 0 || t >= 90) continue
                 if (kotlin.math.abs(XqC.col(t) - c) != 1) continue
-                push(t) // sĩ chéo 1 ô LIÊN TỤC khắp bàn, không nhốt trong cung
+                push(t) // Sĩ chiến: chéo 1 ô LIÊN TỤC khắp bàn
             }
             XqC.E -> {
                 val eyes = intArrayOf(-10, -8, 8, 10)
@@ -147,7 +155,7 @@ class BanqiXQ {
                     if (t < 0 || t >= 90) continue
                     if (kotlin.math.abs(XqC.col(t) - c) != 2) continue
                     if (b[eye] != 0) continue
-                    push(t) // tượng chéo 2 ô QUÀ SÔNG được, chỉ còn luật cản mắt
+                    push(t) // Tượng chiến: chéo 2 ô QUÀ SÔNG, chỉ còn luật cản mắt
                 }
             }
             XqC.H -> {
@@ -206,69 +214,75 @@ class BanqiXQ {
         return out
     }
 
-    /** Các hành động hợp lệ cho lượt `turn`:
-     *  - Nếu đang pending (vừa lật): chỉ nước đi của quân đó
-     *  - Không: mọi nước đi quân đã lật + với mỗi quân úp của mình:
-     *    LẬT tại chỗ, hoặc ĐI MÙ theo luật ô danh nghĩa (mở mặt khi đến nơi) */
-    fun legalActions(): ArrayList<Int> {
-        val out = ArrayList<Int>()
-        if (pending >= 0) {
-            for (t in genPieceMoves(pending)) out.add(BanqiMV.mv(pending, t, false))
-            return out
-        }
-        for (s in 0 until 90) {
-            val pc = b[s]
-            if (pc == 0) continue
-            val mine = BanqiC.colorOf(pc) == turn
-            if (BanqiC.isHidden(pc)) {
-                if (mine) {
-                    out.add(BanqiMV.mv(s, s, true)) // lật tại chỗ
-                    val nt = nominalType(s)
-                    if (nt > 0) for (t in genPieceMoves(s, nt)) out.add(BanqiMV.mv(s, t, false, blind = true))
-                }
-            } else if (mine) {
-                for (t in genPieceMoves(s)) out.add(BanqiMV.mv(s, t, false))
+    /** Tướng màu `color` có đang bị quân NGỬA của địch tấn công không?
+     *  Gồm cả LỘ TƯỚNG (2 tướng nhìn nhau trên cột trống). Quân úp không tính
+     *  vì không ai biết loại thật của nó. */
+    fun inCheck(color: Int): Boolean {
+        val g = generalOf(color)
+        if (g < 0) return false
+        val eg = generalOf(1 - color)
+        // Lộ tướng: cùng cột, giữa hoàn toàn trống
+        if (eg >= 0 && XqC.col(eg) == XqC.col(g)) {
+            val step = if (eg > g) 9 else -9
+            var t = g + step
+            var blocked = false
+            while (t != eg) {
+                if (b[t] != 0) { blocked = true; break }
+                t += step
             }
+            if (!blocked) return true
         }
-        return out
-    }
-
-    /** Thực hiện hành động. Trả về quân bị ăn (0 nếu không).
-     *  Lật → đặt pending. Đi mù → quân đến nơi thì mở mặt. */
-    fun make(m: Int): Int {
-        val from = BanqiMV.from(m); val to = BanqiMV.to(m)
-        val flip = BanqiMV.isFlip(m); val blind = BanqiMV.isBlind(m)
-        undone.add(snapshot())
-        val captured: Int
-        if (flip) {
-            captured = 0
-            b[from] = b[from] and BanqiC.HIDDEN.inv()
-            pending = from // phải đi quân vừa lật (nếu có nước; không thì mất lượt)
-        } else {
-            captured = b[to]
-            b[to] = b[from]
-            b[from] = 0
-            if (blind) b[to] = b[to] and BanqiC.HIDDEN.inv() // đi xong mở mặt loại thật
-            pending = -1
-            turn = 1 - turn
-        }
-        return captured
-    }
-
-    /** Sau khi lật: nếu quân vừa lật không có nước hợp lệ → mất lượt. Trả về true nếu đã pass */
-    fun passIfStuck(): Boolean {
-        if (pending < 0) return false
-        if (genPieceMoves(pending).isEmpty()) {
-            pending = -1
-            turn = 1 - turn
-            return true
+        for (t in 0 until 90) {
+            val q = b[t]
+            if (q == 0 || BanqiC.isHidden(q) || BanqiC.colorOf(q) == color) continue
+            if (BanqiC.typeOf(q) == XqC.K) continue // tướng địch chỉ tính qua lộ tướng ở trên
+            if (genPieceMoves(t).contains(g)) return true
         }
         return false
     }
 
+    /** Các nước hợp lệ cho lượt `turn` — ĐÃ LỌC nước để tướng không bị chiếu:
+     *  • Quân úp: ĐI MÙ theo luật ô danh nghĩa (đến nơi hóa kiếp)
+     *  • Quân ngửa: đi/ăn theo loại thật */
+    fun legalActions(): ArrayList<Int> {
+        val out = ArrayList<Int>()
+        val me = turn
+        for (s in 0 until 90) {
+            val pc = b[s]
+            if (pc == 0 || BanqiC.colorOf(pc) != me) continue
+            if (BanqiC.isHidden(pc)) {
+                val nt = nominalType(s)
+                if (nt > 0) for (t in genPieceMoves(s, nt)) out.add(BanqiMV.mv(s, t, blind = true))
+            } else {
+                for (t in genPieceMoves(s)) out.add(BanqiMV.mv(s, t))
+            }
+        }
+        val it = out.iterator()
+        while (it.hasNext()) {
+            val m = it.next()
+            make(m)
+            val bad = inCheck(me)
+            undoOne()
+            if (bad) it.remove()
+        }
+        return out
+    }
+
+    /** Thực hiện nước. Trả về quân bị ăn (0 nếu không). Quân úp đi mù → đến nơi mở mặt. */
+    fun make(m: Int): Int {
+        val from = BanqiMV.from(m); val to = BanqiMV.to(m)
+        undone.add(Pair(copyBoard(), turn))
+        val captured = b[to]
+        b[to] = b[from]
+        b[from] = 0
+        if (BanqiMV.isBlind(m)) b[to] = b[to] and BanqiC.HIDDEN.inv() // hóa kiếp
+        turn = 1 - turn
+        return captured
+    }
+
     fun undoOne(): Boolean {
         val u = undone.removeLastOrNull() ?: return false
-        restore(u.first, u.second, u.third)
+        restore(u.first, u.second)
         return true
     }
 }
