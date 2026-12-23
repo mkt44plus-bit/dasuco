@@ -101,7 +101,6 @@ class BanqiController(
             !BanqiMV.isFlip(it) && BanqiMV.from(it) == from && BanqiMV.to(it) == to
         } ?: return false
         applyAction(m, byPlayer = true)
-        if (!gameOver) scheduleAi()
         return true
     }
 
@@ -113,6 +112,8 @@ class BanqiController(
         if (gameOver) return
         finish(false, "Bạn đã đầu hàng")
     }
+
+    private var aiRetries = 0
 
     private fun scheduleAi() {
         thinking = true
@@ -129,8 +130,14 @@ class BanqiController(
             main.post {
                 thinking = false
                 listener.onAiThinking(false)
-                if (!gameOver && mv != null) {
+                if (gameOver) return@post
+                if (mv != null) {
+                    aiRetries = 0
                     try { applyAction(mv!!, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
+                } else if (pos.turn != playerColor && aiRetries < 5) {
+                    // AI lỗi: gọi lại vài nhịp — tuyệt đối không đứng máy
+                    aiRetries++
+                    main.postDelayed({ if (!gameOver && !thinking && pos.turn != playerColor) scheduleAi() }, 250)
                 }
             }
         }.start()
@@ -146,20 +153,16 @@ class BanqiController(
             finish(byPlayer, if (byPlayer) "Ăn Tướng — bạn thắng!" else "Tướng bị bắt — máy thắng")
             return
         }
-        // Sau khi LẬT: quân vừa lật không có nước hợp lệ → MẤT LƯỢT (đổi lượt).
-        // Còn nếu đi được: người lật thì tự đi tiếp (pending); máy lật thì máy
-        // phải TIẾP TỤC đi quân vừa lật → gọi máy thêm một nhịp.
-        if (flip && !gameOver) {
-            if (pos.passIfStuck()) {
-                if (byPlayer) scheduleAi()      // người lật bị kẹt → máy đi tiếp
-            } else if (!byPlayer) {
-                scheduleAi()                    // máy vừa lật, còn nước → máy đi quân đó
-            }
-        }
+        // Lật xong quân không đi được → mất lượt (đổi lượt)
+        if (flip && !gameOver) pos.passIfStuck()
         if (!gameOver && pos.legalActions().isEmpty()) {
             val playerWon = pos.turn != playerColor
             finish(playerWon, if (playerWon) "Máy hết nước đi — bạn thắng!" else "Bạn hết nước đi — máy thắng")
+            return
         }
+        // CHỐNG TREO: kết thúc hành động mà vẫn tới lượt máy → chắc chắn gọi máy
+        // (bao gồm cả trường hợp máy vừa lật xong phải đi tiếp quân vừa lật)
+        if (!gameOver && pos.turn != playerColor && !thinking) scheduleAi()
     }
 
     private fun finish(playerWon: Boolean, reason: String) {

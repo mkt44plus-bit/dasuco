@@ -57,7 +57,9 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
                     tap.pendingSq() < 0 && ad.isPlayerTurn()
                 ) {
                     if (selected == sq) {
-                        if (tap.tryFlipTap(sq)) { clearSel(); invalidate(); return true }
+                        // Lật xong: KHÔNG clearSel — selectPending (gọi trong callback)
+                        // đã chọn sẵn quân vừa lật kèm các ô đi; xóa là mất chuẩn pending!
+                        if (tap.tryFlipTap(sq)) { invalidate(); return true }
                         return true
                     }
                     select(sq)
@@ -77,7 +79,10 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
                     invalidate()
                     return true
                 }
-                clearSel(); invalidate()
+                clearSel()
+                // Đang phải đi quân vừa lật (pending): bấm đâu cũng đưaSelection về quân đó
+                val psq = tap?.pendingSq() ?: -1
+                if (psq >= 0 && ad.isPlayerTurn()) select(psq) else invalidate()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -109,5 +114,13 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
     private fun clearSel() {
         selected = -1
         targets = emptyList()
+    }
+
+    /** Pha pending: tự chọn quân vừa lật để người chơi thấy ngay quân đó phải đi */
+    fun selectPending(sq: Int) {
+        if (sq < 0) { clearSel(); invalidate(); return }
+        selected = sq
+        targets = adapter?.legalFrom(sq) ?: emptyList()
+        invalidate()
     }
 }

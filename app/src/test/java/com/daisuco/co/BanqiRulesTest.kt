@@ -207,9 +207,9 @@ class BanqiRulesTest {
     @Test
     fun flipWithNoLegalMovesPassesTurn() {
         val p = pos({ t ->
-            t.b[0] = hid(XqC.K, XqC.RED)     // quân úp TƯỚNG ở góc
-            t.b[1] = open(XqC.P, XqC.BLACK)  // bị chặn cả 2 hướng
-            t.b[9] = open(XqC.P, XqC.BLACK)
+            t.b[0] = hid(XqC.K, XqC.RED)    // quân úp TƯỚNG ở góc
+            t.b[1] = open(XqC.P, XqC.RED)   // quân NHÀ chặn 2 hướng (quân địch thì tướng ăn được!)
+            t.b[9] = open(XqC.P, XqC.RED)
             t.b[88] = open(XqC.R, XqC.BLACK) // đen có nước đi khác
         }, turn = XqC.RED)
         val flip = p.legalActions().firstOrNull { BanqiMV.isFlip(it) && BanqiMV.from(it) == 0 }
@@ -218,6 +218,69 @@ class BanqiRulesTest {
         assertEquals(XqC.RED, p.turn) // chưa đổi lượt
         assertTrue(p.passIfStuck())   // tướng vừa lật không đi được → mất lượt
         assertEquals(XqC.BLACK, p.turn)
+    }
+
+    @Test
+    fun advisorMovesDiagonallyAnywhere() {
+        val p = pos({ t ->
+            t.b[40] = open(XqC.A, XqC.RED)  // sĩ đỏ ở giữa bàn (4,4)
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 40)
+        assertTrue(tos.contains(30)); assertTrue(tos.contains(32))  // chéo lên
+        assertTrue(tos.contains(48)); assertTrue(tos.contains(50))  // chéo xuống — không bị nhốt cung
+    }
+
+    @Test
+    fun elephantMovesDiagonallyAcrossRiver() {
+        val p = pos({ t ->
+            t.b[40] = open(XqC.E, XqC.RED)   // tượng đỏ (4,4)
+            t.b[30] = hid(XqC.P, XqC.BLACK)  // cản mắt ở (3,3)
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 40)
+        assertTrue(tos.contains(24))  // (2,6) QUA SÔNG được
+        assertTrue(tos.contains(56))  // (6,2)
+        assertTrue(tos.contains(60))  // (6,6)
+        assertFalse(tos.contains(20)) // (2,2) bị cản mắt → không đi được
+    }
+
+    @Test
+    fun generalMovesAnywhereOneStep() {
+        val p = pos({ t ->
+            t.b[40] = open(XqC.K, XqC.RED)  // tướng đỏ giữa bàn
+        }, turn = XqC.RED)
+        val tos = movesOf(p, 40)
+        assertTrue(tos.contains(31)); assertTrue(tos.contains(49))
+        assertTrue(tos.contains(39)); assertTrue(tos.contains(41))
+    }
+
+    @Test
+    fun randomGameSimulationNeverStalls() {
+        val rnd = java.util.Random(2026)
+        var endedGames = 0
+        for (game in 0 until 30) {
+            val p = BanqiXQ.fresh()
+            var actions = 0
+            var ended = false
+            while (actions < 400) {
+                val acts = p.legalActions()
+                if (acts.isEmpty()) { ended = true; break } // hết nước thật sự = kết thúc
+                val m = acts[rnd.nextInt(acts.size)]
+                val captured = p.make(m)
+                if (captured != 0 && XqC.typeOf(captured) == XqC.K) { ended = true; break }
+                if (BanqiMV.isFlip(m)) p.passIfStuck()
+                // BẤT BIẾN: pha pending thì BẮT BUỘC còn nước đi cho quân vừa lật
+                if (p.pending >= 0) {
+                    assertTrue(
+                        "Ván $game nước $actions: pending tại ${p.pending} nhưng không còn nước hợp lệ",
+                        p.legalActions().isNotEmpty()
+                    )
+                }
+                actions++
+            }
+            if (ended) endedGames++
+        }
+        // Hòa kéo dài (đi qua đi lại lại) là hợp lệ; nhưng phải có ván kết thúc được
+        assertTrue("30 ván random mà không ván nào kết thúc?", endedGames > 0)
     }
 
     @Test

@@ -158,6 +158,12 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
                 else -> SoundFx.MOVE
             })
             board.animateMove(controller?.pieceAt(to) ?: return@runOnUiThread, from, to, captured != 0)
+            if (flip && byPlayer) {
+                // Người vừa lật: chọn sẵn quân vừa lật, hiện luôn các ô đi được
+                board.selectPending(controller?.pendingSq() ?: -1)
+            } else {
+                board.selectPending(-1) // nước máy / nước thường: dọn selection cũ
+            }
             refreshBars(); updateStatus()
             bumpActive()
         }

@@ -10,7 +10,9 @@ import com.daisuco.co.engine.xiangqi.XqC
  *  • HOẶC ĐI MÙ 1 quân úp của mình: quân đi theo luật của Ô nó đang đứng
  *    (ô tốt tiến 1, ô mã đi chữ L, ô xe đi thẳng…); đến nơi quân MỞ MẶT ra
  *    loại thật ngẫu nhiên — đi ô tốt mà lộ ra MÃ!
- *  • HOẶC đi/ăn 1 quân ĐÃ LẬT của mình như cờ tướng bình thường
+ *  • HOẶC đi/ăn 1 quân ĐÃ LẬT của mình — đi TỰ DO khắp bàn theo hình nước
+ *    của quân đó: sĩ chéo 1 ô không nhốt trong cung, tượng chéo 2 ô QUA SÔNG
+ *    được (vẫn cản mắt), tướng 1 ô thẳng không còn bó trong cung
  *  • ĂN NHƯ CỜ TƯỚNG THƯỜNG: quân địch CÒN ÚP cũng ăn được (không biết ăn
  *    trúng gì — ăn trúng Tướng úp = thắng luôn!); quân nhà dù úp chỉ chặn
  *  • Quân úp vẫn làm ngòi pháo, cản chân mã, chắn mắt tượng bình thường
@@ -129,13 +131,13 @@ class BanqiXQ {
                 if (t < 0 || t >= 90) continue
                 if (d == -1 && c == 0) continue
                 if (d == 1 && c == 8) continue
-                if (XqC.inPalace(t, stm)) push(t)
+                push(t) // tướng đi 1 ô thẳng khắp bàn, không còn bó trong cung
             }
             XqC.A -> for (d in intArrayOf(-10, -8, 8, 10)) {
                 val t = s + d
                 if (t < 0 || t >= 90) continue
                 if (kotlin.math.abs(XqC.col(t) - c) != 1) continue
-                if (XqC.inPalace(t, stm)) push(t)
+                push(t) // sĩ chéo 1 ô LIÊN TỤC khắp bàn, không nhốt trong cung
             }
             XqC.E -> {
                 val eyes = intArrayOf(-10, -8, 8, 10)
@@ -144,9 +146,8 @@ class BanqiXQ {
                     val eye = s + eyes[i]; val t = s + dests[i]
                     if (t < 0 || t >= 90) continue
                     if (kotlin.math.abs(XqC.col(t) - c) != 2) continue
-                    if (!XqC.ownHalf(t, stm)) continue
                     if (b[eye] != 0) continue
-                    push(t)
+                    push(t) // tượng chéo 2 ô QUÀ SÔNG được, chỉ còn luật cản mắt
                 }
             }
             XqC.H -> {
