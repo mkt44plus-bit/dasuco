@@ -7,7 +7,8 @@ import android.view.MotionEvent
 
 /**
  * Bàn cờ 9×10 cho CỜ ÚP (dùng lại bàn cờ tướng + vẽ quân úp mặt sau).
- * Chạm quân ÚP của mình = LẬT; chạm quân đã lật = chọn đi/ăn.
+ * Chạm quân ÚP của mình = chọn ô ĐI MÙ (quân đi theo luật ô danh nghĩa, đến
+ * nơi mở mặt ngẫu nhiên); chạm LẠI quân đó = LẬT tại chỗ; chạm quân đã lật = đi/ăn.
  */
 class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
 
@@ -50,12 +51,19 @@ class BanqiBoardView(ctx: Context) : XiangqiBoardView(ctx) {
                     if (ad.tryMove(selected, sq)) { clearSel(); invalidate(); return true }
                 }
                 val tap = ad as? BanqiTap
-                // Quân úp CỦA MÌNH và chưa trong pha pending → LẬT
+                // Quân úp CỦA MÌNH (chưa pending): chạm 1 = chọn ô ĐI MÙ; chạm LẠI = LẬT tại chỗ
                 if (pc != 0 && com.daisuco.co.engine.banqi.BanqiC.isHidden(pc) && tap != null &&
                     (com.daisuco.co.engine.banqi.BanqiC.colorOf(pc)) == ad.playerColor() &&
                     tap.pendingSq() < 0 && ad.isPlayerTurn()
                 ) {
-                    if (tap.tryFlipTap(sq)) { clearSel(); invalidate(); return true }
+                    if (selected == sq) {
+                        if (tap.tryFlipTap(sq)) { clearSel(); invalidate(); return true }
+                        return true
+                    }
+                    select(sq)
+                    dragging = true; dragSq = sq
+                    dragX = e.x; dragY = e.y
+                    invalidate()
                     return true
                 }
                 // Quân của mình đã lật → chọn (kể cả pha pending)

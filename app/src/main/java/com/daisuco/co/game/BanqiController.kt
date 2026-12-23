@@ -73,10 +73,15 @@ class BanqiController(
     fun legalFrom(sq: Int): List<Int> {
         if (!playerTurn) return emptyList()
         val pc = pos.b[sq]
-        if (pc == 0 || BanqiC.isHidden(pc)) return emptyList()
-        if (XqC.colorOf(pc) != playerColor) return emptyList()
+        if (pc == 0 || BanqiC.colorOf(pc) != playerColor) return emptyList()
         if (pos.pending >= 0 && sq != pos.pending) return emptyList()
-        return pos.genPieceMoves(sq).map { it }.distinct()
+        return if (BanqiC.isHidden(pc)) {
+            // Quân úp: hiện các ô ĐI MÙ theo luật ô danh nghĩa (đến nơi mở mặt ngẫu nhiên)
+            val nt = BanqiXQ.nominalType(sq)
+            if (nt > 0) pos.genPieceMoves(sq, nt).distinct() else emptyList()
+        } else {
+            pos.genPieceMoves(sq).distinct()
+        }
     }
 
     /** Chạm quân úp của mình (pha chưa lật) → lật + pending */

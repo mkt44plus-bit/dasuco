@@ -29,6 +29,22 @@ object BanqiAI {
         return counts
     }
 
+    /** Giá trị kỳ vọng khi ăn 1 quân CÒN ÚP của màu `victimColor`
+     *  (trung bình có trọng số trên bộ loại chưa mở của bên đó; Tướng úp
+     *  giảm trọng số để AI không mải săn may rủi) */
+    private fun expectedCapture(pos: BanqiXQ, victimColor: Int): Int {
+        val unseen = unseenTypes(pos, victimColor)
+        val total = unseen.sum()
+        if (total <= 0) return 0
+        var ev = 0f
+        for (t in 1..7) {
+            if (unseen[t] <= 0) continue
+            val v = if (t == XqC.K) 3000f else VALUE[t].toFloat()
+            ev += (unseen[t].toFloat() / total) * v
+        }
+        return ev.toInt()
+    }
+
     /** Ô s có bị quân ĐÃ LẬT màu `by` ăn ngay không (dựa trên nước đi cờ tướng) */
     private fun attackedBy(pos: BanqiXQ, s: Int, by: Int): Boolean {
         val saved = pos.b[s]
@@ -48,15 +64,19 @@ object BanqiAI {
         return false
     }
 
-    /** Tổng giá trị quân của `color` đang trong tầm ăn của đối phương đã lật */
+    /** Tổng giá trị quân của `color` đang trong tầm ăn của đối phương đã lật
+     *  (quân úp của mình cũng có thể bị ăn — tính theo giá trị kỳ vọng) */
     private fun riskOf(pos: BanqiXQ, color: Int): Int {
         var risk = 0
         for (s in 0 until 90) {
             val pc = pos.b[s]
-            if (pc != 0 && !BanqiC.isHidden(pc) && XqC.colorOf(pc) == color) {
+            if (pc == 0 || BanqiC.colorOf(pc) != color) continue
+            if (!attackedBy(pos, s, 1 - color)) continue
+            if (BanqiC.isHidden(pc)) {
+                risk += (expectedCapture(pos, color) * 0.75f).toInt()
+            } else {
                 val t = XqC.typeOf(pc)
-                if (t == XqC.K) continue // tướng bị ăn = thua, xử lý riêng ở capture
-                if (attackedBy(pos, s, 1 - color)) risk += (VALUE[t] * 0.75f).toInt()
+                if (t != XqC.K) risk += (VALUE[t] * 0.75f).toInt() // tướng bị ăn = thua, xử lý riêng ở capture
             }
         }
         return risk
@@ -96,14 +116,45 @@ object BanqiAI {
                     }
                     score = ev.toInt()
                 } else score = -9999
+            } else if (BanqiMV.isBlind(m)) {
+                // ĐI MÙ: đi theo luật ô danh nghĩa, đến nơi mở mặt loại thật (ngẫu nhiên)
+                val from = BanqiMV.from(m); val to = BanqiMV.to(m)
+                val captured = pos.b[to]
+                var cap = 0
+                if (captured != 0) {
+                    cap = if (BanqiC.isHidden(captured)) expectedCapture(pos, 1 - me)
+                    else {
+                        val vt = XqC.typeOf(captured)
+                        if (vt == XqC.K) VALUE[XqC.K] * 10 else VALUE[vt]
+                    }
+                }
+                var ev = 0f
+                if (totalUnseen > 0) {
+                    for (t in 1..7) {
+                        if (unseen[t] <= 0) continue
+                        val w = unseen[t].toFloat() / totalUnseen
+                        val probe = BanqiC.openPiece(t, me)
+                        val savedFrom = pos.b[from]; val savedTo = pos.b[to]
+                        pos.b[to] = probe; pos.b[from] = 0
+                        var sv = VALUE[t] * 0.5f + centerBonus(to) * 0.35f
+                        if (attackedBy(pos, to, 1 - me)) sv -= VALUE[t] * 0.6f
+                        pos.b[from] = savedFrom; pos.b[to] = savedTo
+                        ev += w * sv
+                    }
+                }
+                score = cap + ev.toInt()
             } else {
                 val to = BanqiMV.to(m)
                 val captured = pos.b[to]
-                score += if (captured != 0) {
-                    val vt = XqC.typeOf(captured)
-                    if (vt == XqC.K) VALUE[XqC.K] * 10 // ăn Tướng = thắng
-                    else VALUE[vt]
-                } else 0
+                score += when {
+                    captured == 0 -> 0
+                    BanqiC.isHidden(captured) -> expectedCapture(pos, 1 - me) // ăn quân úp: giá trị kỳ vọng
+                    else -> {
+                        val vt = XqC.typeOf(captured)
+                        if (vt == XqC.K) VALUE[XqC.K] * 10 // ăn Tướng = thắng
+                        else VALUE[vt]
+                    }
+                }
                 score += centerBonus(to)
                 // mô phỏng rồi đo rủi ro bị phản ăn
                 val from = BanqiMV.from(m)

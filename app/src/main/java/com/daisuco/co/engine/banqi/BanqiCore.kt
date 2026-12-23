@@ -4,11 +4,16 @@ import com.daisuco.co.engine.xiangqi.XqC
 
 /**
  * CỜ ÚP kiểu VIỆT NAM — bàn 9×10 đầy đủ, quân đứng vị trí cờ tướng chuẩn,
- * TẤT CẢ úp mặt. Lượt đi:
- *  • LẬT 1 quân úp của mình (mở mặt) rồi ĐI NGAY quân đó theo luật cờ tướng
- *    đầy đủ (nếu không có nước đi hợp lệ cho quân vừa lật → mất lượt)
+ * TẤT CẢ úp mặt và LOẠI QUÂN được XÁO NGẪU NHIÊN trong mỗi bên:
+ *  • LẬT 1 quân úp của mình → mở mặt LOẠI THẬT (bất ngờ) rồi ĐI NGAY quân đó
+ *    (nếu không có nước đi hợp lệ cho quân vừa lật → mất lượt)
+ *  • HOẶC ĐI MÙ 1 quân úp của mình: quân đi theo luật của Ô nó đang đứng
+ *    (ô tốt tiến 1, ô mã đi chữ L, ô xe đi thẳng…); đến nơi quân MỞ MẶT ra
+ *    loại thật ngẫu nhiên — đi ô tốt mà lộ ra MÃ!
  *  • HOẶC đi/ăn 1 quân ĐÃ LẬT của mình như cờ tướng bình thường
- *  • Chỉ ăn được quân ĐÃ LẬT; quân úp chặn đường, làm ngòi pháo bình thường
+ *  • ĂN NHƯ CỜ TƯỚNG THƯỜNG: quân địch CÒN ÚP cũng ăn được (không biết ăn
+ *    trúng gì — ăn trúng Tướng úp = thắng luôn!); quân nhà dù úp chỉ chặn
+ *  • Quân úp vẫn làm ngòi pháo, cản chân mã, chắn mắt tượng bình thường
  *  • ĂN TƯỚNG = THẮNG NGAY (không có chiếu/bí kiểu cờ thường)
  *  • Hết nước đi (không lật được, không đi được) = thua
  *
@@ -26,12 +31,14 @@ object BanqiC {
     fun openPiece(type: Int, color: Int) = type or (color shl 3)
 }
 
-/** Mã nước cờ úp: from | to<<7 | flip<<14 */
+/** Mã nước cờ úp: from | to<<7 | flip<<14 | blind<<15 */
 object BanqiMV {
-    fun mv(from: Int, to: Int, flip: Boolean): Int = from or (to shl 7) or (if (flip) (1 shl 14) else 0)
+    fun mv(from: Int, to: Int, flip: Boolean, blind: Boolean = false): Int =
+        from or (to shl 7) or (if (flip) (1 shl 14) else 0) or (if (blind) (1 shl 15) else 0)
     fun from(m: Int) = m and 127
     fun to(m: Int) = (m shr 7) and 127
     fun isFlip(m: Int) = (m shr 14) and 1 == 1
+    fun isBlind(m: Int) = (m shr 15) and 1 == 1
 }
 
 class BanqiXQ {
@@ -40,17 +47,51 @@ class BanqiXQ {
     var pending = -1          // ô quân vừa lật, phải đi quân đó (nếu có nước)
     val undone = ArrayList<Triple<IntArray, Int, Int>>() // (bàn, pending, turn)
 
-    /** Setup chuẩn cờ tướng, tất cả úp mặt */
+    /** Setup chuẩn cờ tướng, tất cả úp mặt, XÁO LOẠI QUÂN ngẫu nhiên trong mỗi bên */
     companion object {
+        private val BACK = intArrayOf(XqC.R, XqC.H, XqC.E, XqC.A, XqC.K, XqC.A, XqC.E, XqC.H, XqC.R)
+
+        /** 32 ô xuất phát chuẩn, chia theo bên */
+        private fun squaresOf(color: Int): ArrayList<Int> {
+            val out = ArrayList<Int>()
+            val backRow = if (color == XqC.BLACK) 0 else 9
+            val cannonRow = if (color == XqC.BLACK) 2 else 7
+            val pawnRow = if (color == XqC.BLACK) 3 else 6
+            for (c in 0 until 9) out.add(backRow * 9 + c)
+            out.add(cannonRow * 9 + 1); out.add(cannonRow * 9 + 7)
+            for (c in 0 until 9 step 2) out.add(pawnRow * 9 + c)
+            return out
+        }
+
+        /** Bộ 16 loại quân của một bên, xáo ngẫu nhiên */
+        private fun shuffledTypes(): ArrayList<Int> {
+            val set = ArrayList<Int>()
+            BACK.forEach { set.add(it) }
+            set.add(XqC.C); set.add(XqC.C)
+            repeat(5) { set.add(XqC.P) }
+            set.shuffle()
+            return set
+        }
+
+        /** Loại quân DANH NGHĨA của ô s (theo thế cờ chuẩn) — dùng cho đi mù */
+        fun nominalType(s: Int): Int {
+            val r = XqC.row(s); val c = XqC.col(s)
+            return when {
+                r == 0 || r == 9 -> BACK[c]
+                (r == 2 || r == 7) && (c == 1 || c == 7) -> XqC.C
+                (r == 3 || r == 6) && c % 2 == 0 -> XqC.P
+                else -> 0
+            }
+        }
+
         fun fresh(): BanqiXQ {
             val p = BanqiXQ()
-            val back = intArrayOf(XqC.R, XqC.H, XqC.E, XqC.A, XqC.K, XqC.A, XqC.E, XqC.H, XqC.R)
-            for (c in 0 until 9) p.b[0 * 9 + c] = BanqiC.hiddenPiece(back[c], XqC.BLACK)
-            p.b[2 * 9 + 1] = BanqiC.hiddenPiece(XqC.C, XqC.BLACK); p.b[2 * 9 + 7] = BanqiC.hiddenPiece(XqC.C, XqC.BLACK)
-            for (c in 0 until 9 step 2) p.b[3 * 9 + c] = BanqiC.hiddenPiece(XqC.P, XqC.BLACK)
-            for (c in 0 until 9) p.b[9 * 9 + c] = BanqiC.hiddenPiece(back[c], XqC.RED)
-            p.b[7 * 9 + 1] = BanqiC.hiddenPiece(XqC.C, XqC.RED); p.b[7 * 9 + 7] = BanqiC.hiddenPiece(XqC.C, XqC.RED)
-            for (c in 0 until 9 step 2) p.b[6 * 9 + c] = BanqiC.hiddenPiece(XqC.P, XqC.RED)
+            val redSq = squaresOf(XqC.RED); val blackSq = squaresOf(XqC.BLACK)
+            val redT = shuffledTypes(); val blackT = shuffledTypes()
+            for (i in 0 until 16) {
+                p.b[redSq[i]] = BanqiC.hiddenPiece(redT[i], XqC.RED)
+                p.b[blackSq[i]] = BanqiC.hiddenPiece(blackT[i], XqC.BLACK)
+            }
             return p
         }
     }
@@ -65,21 +106,24 @@ class BanqiXQ {
 
     fun snapshot(): Triple<IntArray, Int, Int> = Triple(copyBoard(), pending, turn)
 
-    /** Nước đi của QUÂN ĐÃ LẬT tại s (luật cờ tướng đầy đủ).
+    /** Nước đi của quân tại s (luật cờ tướng đầy đủ).
+     *  Quân đã lật: đi theo LOẠI THẬT. Quân úp + assumeType>0: đi theo loại danh nghĩa (đi mù).
      *  Đích hợp lệ: ô trống HOẶC quân địch ĐÃ LẬT. Quân úp chỉ chặn. */
-    fun genPieceMoves(s: Int): ArrayList<Int> {
+    fun genPieceMoves(s: Int, assumeType: Int = 0): ArrayList<Int> {
         val out = ArrayList<Int>()
         val pc = b[s]
-        if (pc == 0 || BanqiC.isHidden(pc)) return out
-        val stm = XqC.colorOf(pc)
+        if (pc == 0) return out
+        if (assumeType <= 0 && BanqiC.isHidden(pc)) return out
+        val type = if (assumeType > 0) assumeType else BanqiC.typeOf(pc)
+        val stm = BanqiC.colorOf(pc)
         val r = XqC.row(s); val c = XqC.col(s)
         fun push(t: Int) {
             val tp = b[t]
             if (tp == 0) { out.add(t); return }
-            if (BanqiC.isHidden(tp)) return           // quân úp: chặn, không ăn được
-            if (XqC.colorOf(tp) != stm) out.add(t)    // ăn quân địch đã lật
+            if (BanqiC.colorOf(tp) == stm) return     // quân nhà (kể cả úp): chỉ chặn
+            out.add(t)                                 // quân địch: ăn được cả khi CÒN ÚP
         }
-        when (XqC.typeOf(pc)) {
+        when (type) {
             XqC.K -> for (d in intArrayOf(-1, 1, -9, 9)) {
                 val t = s + d
                 if (t < 0 || t >= 90) continue
@@ -120,7 +164,7 @@ class BanqiXQ {
                 }
             }
             XqC.R, XqC.C -> {
-                val isCannon = XqC.typeOf(pc) == XqC.C
+                val isCannon = type == XqC.C
                 for (d in intArrayOf(-9, 9, -1, 1)) {
                     var t = s + d
                     var screen = false
@@ -130,13 +174,13 @@ class BanqiXQ {
                         val tp = b[t]
                         if (!isCannon) {
                             if (tp == 0) out.add(t)
-                            else { if (!BanqiC.isHidden(tp) && XqC.colorOf(tp) != stm) out.add(t); break }
+                            else { if (BanqiC.colorOf(tp) != stm) out.add(t); break }
                         } else {
                             if (!screen) {
                                 if (tp == 0) out.add(t) else screen = true
                             } else {
                                 if (tp != 0) {
-                                    if (!BanqiC.isHidden(tp) && XqC.colorOf(tp) != stm) out.add(t)
+                                    if (BanqiC.colorOf(tp) != stm) out.add(t) // qua ngòi ăn được cả quân úp
                                     break
                                 }
                             }
@@ -163,7 +207,8 @@ class BanqiXQ {
 
     /** Các hành động hợp lệ cho lượt `turn`:
      *  - Nếu đang pending (vừa lật): chỉ nước đi của quân đó
-     *  - Không: mọi nước đi quân đã lật + LẬT mọi quân úp của mình */
+     *  - Không: mọi nước đi quân đã lật + với mỗi quân úp của mình:
+     *    LẬT tại chỗ, hoặc ĐI MÙ theo luật ô danh nghĩa (mở mặt khi đến nơi) */
     fun legalActions(): ArrayList<Int> {
         val out = ArrayList<Int>()
         if (pending >= 0) {
@@ -175,7 +220,11 @@ class BanqiXQ {
             if (pc == 0) continue
             val mine = BanqiC.colorOf(pc) == turn
             if (BanqiC.isHidden(pc)) {
-                if (mine) out.add(BanqiMV.mv(s, s, true)) // lật
+                if (mine) {
+                    out.add(BanqiMV.mv(s, s, true)) // lật tại chỗ
+                    val nt = nominalType(s)
+                    if (nt > 0) for (t in genPieceMoves(s, nt)) out.add(BanqiMV.mv(s, t, false, blind = true))
+                }
             } else if (mine) {
                 for (t in genPieceMoves(s)) out.add(BanqiMV.mv(s, t, false))
             }
@@ -183,9 +232,11 @@ class BanqiXQ {
         return out
     }
 
-    /** Thực hiện hành động. Trả về quân bị ăn (0 nếu không). Lật → đặt pending. */
+    /** Thực hiện hành động. Trả về quân bị ăn (0 nếu không).
+     *  Lật → đặt pending. Đi mù → quân đến nơi thì mở mặt. */
     fun make(m: Int): Int {
-        val from = BanqiMV.from(m); val to = BanqiMV.to(m); val flip = BanqiMV.isFlip(m)
+        val from = BanqiMV.from(m); val to = BanqiMV.to(m)
+        val flip = BanqiMV.isFlip(m); val blind = BanqiMV.isBlind(m)
         undone.add(snapshot())
         val captured: Int
         if (flip) {
@@ -196,6 +247,7 @@ class BanqiXQ {
             captured = b[to]
             b[to] = b[from]
             b[from] = 0
+            if (blind) b[to] = b[to] and BanqiC.HIDDEN.inv() // đi xong mở mặt loại thật
             pending = -1
             turn = 1 - turn
         }

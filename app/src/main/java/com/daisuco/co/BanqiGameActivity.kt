@@ -22,7 +22,7 @@ import com.daisuco.co.ui.SoundFx
 import com.daisuco.co.ui.Ui
 import com.daisuco.co.util.Prefs
 
-/** Màn chơi CỜ ÚP (bàn 4×8, lật quân đấu với máy) */
+/** Màn chơi CỜ ÚP (bàn 9×10, quân xáo ngẫu nhiên, đi mù mở mặt — đấu với máy) */
 class BanqiGameActivity : Activity(), BanqiController.Listener {
 
     private var difficulty = 0
@@ -181,7 +181,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         statusText.text = when {
             c.gameOver -> "Kết thúc ván"
             c.thinking -> "Máy đang suy nghĩ…"
-            c.playerTurn -> "Lượt của bạn — chạm quân úp để LẬT, hoặc đi/ăn quân của bạn"
+            c.playerTurn -> "Lượt của bạn — chạm quân úp: chọn ô sáng để đi (mở mặt ngẫu nhiên), chạm lại quân để LẬT"
             else -> "Tới lượt máy"
         }
     }
