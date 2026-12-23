@@ -51,10 +51,10 @@ abstract class BoardView(ctx: Context) : View(ctx) {
     private var fadeX = 0f; private var fadeY = 0f
     private var fadeT = 0f
 
-    // Kéo quân
-    private var dragging = false
-    private var dragSq = -1
-    private var dragX = 0f; private var dragY = 0f
+    // Kéo quân (protected để bàn cờ úp dùng logic chạm riêng)
+    protected var dragging = false
+    protected var dragSq = -1
+    protected var dragX = 0f; protected var dragY = 0f
 
     protected val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     protected val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }

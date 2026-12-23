@@ -350,4 +350,31 @@ object PieceArt {
         if (gameType == 0) drawChessPiece(canvas, cx, cy, size, piece, false)
         else drawXiangqiPiece(canvas, cx, cy, size / 2f, piece, false)
     }
+
+    // ================= CỜ ÚP =================
+    private val backBody = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val backEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val backRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val backMark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    /** Mặt sau quân úp: đĩa gỗ trơn, hoa văn ◆ — KHÔNG lộ màu */
+    fun drawBanqiBack(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        canvas.drawCircle(cx + r * 0.05f, cy + r * 0.11f, r, xqShadow)
+        backBody.shader = RadialGradient(cx - r * 0.35f, cy - r * 0.4f, r * 1.35f,
+            0xFFE9C186.toInt(), 0xFFB47F3E.toInt(), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, backBody)
+        backEdge.strokeWidth = r * 0.06f
+        backEdge.color = 0xFF6E4E28.toInt()
+        canvas.drawCircle(cx, cy, r - backEdge.strokeWidth * 0.5f, backEdge)
+        backRing.strokeWidth = r * 0.05f
+        backRing.color = 0x597A4A20.toInt()
+        canvas.drawCircle(cx, cy, r * 0.7f, backRing)
+        // Hoa văn ◆ giữa quân úp
+        val d = r * 0.3f
+        val p = Path()
+        p.moveTo(cx, cy - d); p.lineTo(cx + d, cy); p.lineTo(cx, cy + d); p.lineTo(cx - d, cy)
+        p.close()
+        backMark.color = 0x59805A28.toInt()
+        canvas.drawPath(p, backMark)
+    }
 }

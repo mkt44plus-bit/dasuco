@@ -95,6 +95,12 @@ class HomeActivity : Activity() {
             XqC.rp(XqC.K), XqC.bp(XqC.K)
         ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
 
+        // Thẻ CỜ ÚP (mặt sau quân úp + quân Tướng đỏ)
+        col.addView(modeCard(
+            2, "CỜ  ÚP",
+            0, XqC.rp(XqC.K)
+        ), LinearLayout.LayoutParams(-1, dp(138).toInt()).apply { topMargin = dp(16).toInt() })
+
         // Chân trang: kiểm tra cập nhật + phiên bản
         val foot = LinearLayout(this)
         foot.orientation = LinearLayout.HORIZONTAL
@@ -145,7 +151,12 @@ class HomeActivity : Activity() {
     private inner class PieceIcon(ctxC: android.content.Context, val piece: Int, val type: Int) :
         View(ctxC) {
         override fun onDraw(canvas: Canvas) {
-            PieceArt.drawMini(canvas, width / 2f, height / 2f, width * 0.86f, type, piece)
+            if (type == 2 && piece == 0) {
+                // Mặt sau quân úp
+                com.daisuco.co.ui.PieceArt.drawBanqiBack(canvas, width / 2f, height / 2f, width * 0.43f)
+            } else {
+                PieceArt.drawMini(canvas, width / 2f, height / 2f, width * 0.86f, if (type == 2) 1 else type, piece)
+            }
         }
     }
 
@@ -200,7 +211,7 @@ class HomeActivity : Activity() {
     }
 
     private fun refreshStats() {
-        for (type in 0..1) {
+        for (type in 0..2) {
             val v = root.findViewWithTag<View>("stats_$type") as? TextView ?: continue
             val st = Prefs.statsAll(type)
             v.text = "Thắng ${st.first}  •  Hòa ${st.second}  •  Thua ${st.third}"
@@ -259,9 +270,10 @@ class HomeActivity : Activity() {
         d.show()
         start.setOnClickListener {
             d.dismiss()
-            val it = Intent(this, GameActivity::class.java)
-                .putExtra("game", gameType)
-                .putExtra("diff", selectedDiff)
+            val it = if (gameType == 2) Intent(this, BanqiGameActivity::class.java)
+                     else Intent(this, GameActivity::class.java)
+            it.putExtra("game", gameType)
+             .putExtra("diff", selectedDiff)
             startActivity(it)
         }
     }
