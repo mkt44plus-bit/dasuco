@@ -77,10 +77,5 @@ class PlayerBarView(ctx: Context) : View(ctx) {
             PieceArt.drawMini(canvas, x + capSize / 2, h * 0.36f, capSize, gameType, pc)
             x += capSize * 0.86f
         }
-
-        if (isThinking) {
-            val dots = ".".repeat(1 + (anim.toInt() % 3))
-            canvas.drawText("đang nghĩ$dots", w - Ui.dp(context, 16) - thinkPaint.measureText("đang nghĩ...") , h * 0.55f, thinkPaint.apply { textSize = h * 0.26f })
-        }
     }
 }

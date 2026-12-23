@@ -38,7 +38,6 @@ class GameActivity : Activity(), GameController.Listener {
     private lateinit var topBar: PlayerBarView
     private lateinit var bottomBar: PlayerBarView
     private lateinit var statusText: TextView
-    private lateinit var moveText: TextView
     private lateinit var btnNew: Button; private lateinit var btnUndo: Button
     private lateinit var btnDraw: Button
     private lateinit var btnResign: Button
@@ -84,14 +83,10 @@ class GameActivity : Activity(), GameController.Listener {
         boardHolder.addView(board, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         col.addView(boardHolder, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // Trạng thái + nước đi
+        // Trạng thái
         statusText = Ui.text(this, "", 15, Ui.GOLD, true)
         statusText.gravity = Gravity.CENTER
         col.addView(statusText, LinearLayout.LayoutParams(-1, -2))
-        moveText = Ui.text(this, "", 12, Ui.TEXT_DIM)
-        moveText.gravity = Gravity.CENTER
-        moveText.maxLines = 2
-        col.addView(moveText, LinearLayout.LayoutParams(-1, -2))
 
         // Thanh người chơi
         bottomBar = PlayerBarView(this)
@@ -149,7 +144,7 @@ class GameActivity : Activity(), GameController.Listener {
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
-        topBar.name = "🤖 Máy • ${Strength.diffName(difficulty)}"
+        topBar.name = "Máy • ${Strength.diffName(difficulty)}"
         topBar.sideText = if (gameType == 0) (if (playerColor == 0) "Quân Đen" else "Quân Trắng") else (if (playerColor == 0) "Quân Đen" else "Quân Đỏ")
         topBar.avatarPiece = if (gameType == 0) C.bp(C.K) else XqC.bp(XqC.K)
         bottomBar.name = "Bạn"
@@ -208,7 +203,7 @@ class GameActivity : Activity(), GameController.Listener {
                 try { getSystemService(android.os.Vibrator::class.java)?.vibrate(18) } catch (_: Exception) {}
             }
             updateCheckMark()
-            refreshBars(); updateStatus(); updateMoveList()
+            refreshBars(); updateStatus()
             bumpActive()
         }
     }
@@ -217,7 +212,7 @@ class GameActivity : Activity(), GameController.Listener {
         runOnUiThread {
             SoundFx.play(if (playerWon == true) SoundFx.WIN else if (playerWon == false) SoundFx.LOSE else SoundFx.SELECT)
             updateCheckMark()
-            refreshBars(); updateStatus(); updateMoveList()
+            refreshBars(); updateStatus()
             showEndOverlay(playerWon, reason)
         }
     }
@@ -260,7 +255,7 @@ class GameActivity : Activity(), GameController.Listener {
             board.lastMoveFrom = c.fromOf(last); board.lastMoveTo = c.toOf(last)
         } else { board.lastMoveFrom = -1; board.lastMoveTo = -1 }
         updateCheckMark()
-        refreshBars(); updateStatus(); updateMoveList()
+        refreshBars(); updateStatus()
     }
 
     private fun bumpActive() {
@@ -318,18 +313,11 @@ class GameActivity : Activity(), GameController.Listener {
         val c = controller ?: return
         statusText.text = when {
             c.gameOver -> "Kết thúc ván"
-            c.thinking -> "Máy đang suy nghĩ…"
+            c.thinking -> ""
             c.inCheck() -> "Chiếu! Bạn cần thoát chiếu"
             c.playerTurn -> "Lượt của bạn"
             else -> "Tới lượt máy"
         }
-    }
-
-    private fun updateMoveList() {
-        val c = controller ?: return
-        val n = c.moves.size
-        val tail = c.moves.takeLast(6).joinToString("  ") { c.moveName(it) }
-        moveText.text = if (n == 0) "Chưa có nước đi nào" else "Nước $n:  $tail"
     }
 
     // ---------------- Overlay kết thúc ----------------

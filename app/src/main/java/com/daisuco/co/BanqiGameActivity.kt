@@ -134,7 +134,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         }
         board.flipped = playerColor == 1
         board.resetDisplay()
-        topBar.name = "🤖 Máy • ${Strength.diffName(difficulty)}"
+        topBar.name = "Máy • ${Strength.diffName(difficulty)}"
         topBar.sideText = if (playerColor == 0) "Quân Đen" else "Quân Đỏ"
         topBar.avatarPiece = if (playerColor == 0) XqC.bp(XqC.K) else XqC.rp(XqC.K)
         bottomBar.name = "Bạn"
@@ -180,8 +180,8 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         val c = controller ?: return
         statusText.text = when {
             c.gameOver -> "Kết thúc ván"
-            c.thinking -> "Máy đang suy nghĩ…"
-            c.playerTurn -> "Lượt của bạn — chạm quân úp: chọn ô sáng để đi (mở mặt ngẫu nhiên), chạm lại quân để LẬT"
+            c.thinking -> ""
+            c.playerTurn -> ""
             else -> "Tới lượt máy"
         }
     }

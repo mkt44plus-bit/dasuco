@@ -320,7 +320,7 @@ class LogoView(ctx: android.content.Context) : View(ctx) {
         sub.textSize = height * 0.18f
         val cy = height * 0.52f
         canvas.drawText("ĐẠI SƯ CỜ", width / 2f, cy, paint)
-        canvas.drawText("Cờ Vua  •  Cờ Tướng  —  Đấu với AI", width / 2f, cy + height * 0.30f, sub)
+        canvas.drawText("Cờ Vua  •  Cờ Tướng  •  Cờ Úp", width / 2f, cy + height * 0.30f, sub)
         Ui.goldShader(this, paint)
     }
 }
