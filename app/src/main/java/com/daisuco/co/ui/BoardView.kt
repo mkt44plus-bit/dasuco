@@ -149,18 +149,23 @@ abstract class BoardView(ctx: Context) : View(ctx) {
 
     protected abstract fun drawPieceRaw(canvas: Canvas, piece: Int, x: Float, y: Float, scale: Float)
 
-    fun animateMove(piece: Int, from: Int, to: Int, captured: Boolean) {
+    fun animateMove(piece: Int, from: Int, to: Int, captured: Boolean, capturedPiece: Int = piece) {
+        cancelAnims()
+        // Hủy animator giữa chừng KHÔNG chạy update-listener → state cũ phải
+        // được zero-out, nếu không sẽ: quân ảo đóng băng vĩnh viễn trên bàn
+        // (animPiece/animT treo) và ô đích bị che mất (animHideSq treo).
+        animPiece = 0; animHideSq = -1; animT = 1f
+        fadePiece = 0; fadeT = 1f
         val a = squareCenter(from); val b = squareCenter(to)
         animPiece = piece
         animFromX = a[0]; animFromY = a[1]
         animToX = b[0]; animToY = b[1]
         animHideSq = to
         if (captured) {
-            fadePiece = adapter?.pieceAt(to) ?: 0
+            fadePiece = capturedPiece
             fadeX = b[0]; fadeY = b[1]; fadeT = 0f
         }
         animT = 0f
-        cancelAnims()
         val va = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 190
             interpolator = DecelerateInterpolator(1.6f)

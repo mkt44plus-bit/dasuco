@@ -155,7 +155,7 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
                 blind -> SoundFx.SELECT
                 else -> SoundFx.MOVE
             })
-            board.animateMove(controller?.pieceAt(to) ?: return@runOnUiThread, from, to, captured != 0)
+            board.animateMove(controller?.pieceAt(to) ?: return@runOnUiThread, from, to, captured != 0, captured)
             board.selectPending(-1) // dọn selection, nước kế tiếp tự chọn lại
             refreshBars(); updateStatus()
             bumpActive()
