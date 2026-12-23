@@ -329,18 +329,18 @@ object PieceArt {
         xqRingDark.strokeWidth = r * 0.035f
         xqRingDark.color = 0x3E8A5A28.toInt()
         canvas.drawCircle(cx, cy, r * 0.72f, xqRingDark)
-        // 5) CHỮ THƯ PHÁP DÀY: nét to (stroke dày) + bóng sáng dưới chân nét
+        // 5) CHỮ MẢNH: nét thanh (không tô stroke) — các nét trong chữ tách rời rõ
         val ti = piece and 7
         val ch = if (red) xqCharsRed[ti - 1] else xqCharsBlack[ti - 1]
-        val textSize = r * 0.94f
+        val textSize = r * 0.92f
         val baseline = cy - (xqText.descent() + xqText.ascent()) / 2f
         val mainColor = if (red) 0xFFB4281C.toInt() else 0xFF231C13.toInt()
         xqText.textSize = textSize
-        xqText.strokeWidth = r * 0.048f
-        // ánh sáng dưới chân nét (nét khắc nổi hứng sáng)
-        xqText.color = 0x4DFFFFFF.toInt()
-        canvas.drawText(ch, cx, baseline + r * 0.045f, xqText)
-        // chữ chính dày
+        xqText.strokeWidth = 0f
+        // bóng sáng dưới chân nét (mảnh)
+        xqText.color = 0x40FFFFFF.toInt()
+        canvas.drawText(ch, cx, baseline + r * 0.04f, xqText)
+        // chữ chính
         xqText.color = mainColor
         canvas.drawText(ch, cx, baseline, xqText)
     }
