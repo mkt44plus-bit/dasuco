@@ -75,12 +75,15 @@ class BanqiController(
         if (!playerTurn) return emptyList()
         val pc = pos.b[sq]
         if (pc == 0 || BanqiC.colorOf(pc) != playerColor) return emptyList()
+        // Dùng đúng danh sách ĐÃ LỌC CHIẾU — chấm hiện ra bấm chắc chắn ăn
+        val legal = pos.legalActions()
         return if (BanqiC.isHidden(pc)) {
             // Quân úp: các ô ĐI MÙ theo luật ô danh nghĩa (đến nơi hóa kiếp)
             val nt = BanqiXQ.nominalType(sq)
-            if (nt > 0) pos.genPieceMoves(sq, nt).distinct() else emptyList()
+            if (nt > 0) legal.filter { BanqiMV.from(it) == sq && BanqiMV.to(it) != sq }.map { BanqiMV.to(it) }.distinct()
+            else emptyList()
         } else {
-            pos.genPieceMoves(sq).distinct()
+            legal.filter { BanqiMV.from(it) == sq }.map { BanqiMV.to(it) }.distinct()
         }
     }
 

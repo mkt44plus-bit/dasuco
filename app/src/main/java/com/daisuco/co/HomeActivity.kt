@@ -249,6 +249,11 @@ class HomeActivity : Activity() {
         val start = Ui.goldButton(this, "⚔   BẮT   ĐẦU")
         box.addView(start, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18).toInt() })
 
+        // Phiên bản nhỏ dưới cùng — giúp nhận biết build nào đang chạy
+        val ver = Ui.text(this, "v${BuildConfig.VERSION_NAME}", 10, Ui.INK_SOFT, serif = true)
+        ver.gravity = Gravity.CENTER
+        box.addView(ver, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10).toInt() })
+
         val d = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar).create()
         d.window?.setBackgroundDrawableResource(android.R.color.transparent)
         d.window?.decorView?.background = Ui.parchmentCard(this, 20)
