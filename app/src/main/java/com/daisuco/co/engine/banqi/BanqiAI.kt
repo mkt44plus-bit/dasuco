@@ -15,6 +15,8 @@ import com.daisuco.co.engine.xiangqi.XqC
  *    (Đại sư tới 10 tầng, Tập sự 2-3 tầng) trong khung thời gian.
  *  • Mở cờ đa dạng: nước đầu của máy chọn ngẫu nhiên trong 5 nước tốt nhất.
  *  • RNG seed theo hash BỎ QUA loại quân úp → không bao giờ "nhìn trộm".
+ *  • Chỉ ĐỌC bàn thật đúng 1 lần lúc vào rồi làm việc hết trên bản sao riêng —
+ *    bàn thật không bao giờ bị đổi tạm thời trong lúc máy nghĩ (luồng UI vẽ được).
  */
 object BanqiAI {
     val VALUE = intArrayOf(0, 10000, 170, 190, 280, 500, 300, 95) // theo type XqC: K,A,E,H,R,C,P
@@ -234,33 +236,40 @@ object BanqiAI {
         }
     }
 
-    /** Chọn nước cho `me`. Trả về 0 nếu không còn nước hợp lệ. */
+    /** Chọn nước cho `me`. Trả về 0 nếu không còn nước hợp lệ.
+     *  TUYỆT ĐỐI không đổi `pos` của người gọi — kể cả tạm thời (make rồi undo):
+     *  `pos` là bàn THẬT mà luồng UI vẽ, còn hàm này chạy luồng nền. Mượn bàn thật
+     *  để make/undo trong lúc nghĩ → mỗi lần bàn vẽ lại hiện lẫn nước ĐANG CÂN NHẮC
+     *  (quân nhảy sai ô, nhảy về, quân biến mất) — đó là lỗi "nhảy quân".
+     *  Mọi thao tác chạy trên bản sao riêng `root`. */
     fun bestMove(pos: BanqiXQ, me: Int, diff: Int, bias: Float): Int {
-        val actions = pos.legalActions()
+        val ply = pos.undone.size
+        val root = BanqiXQ()
+        root.restore(pos.copyBoard(), pos.turn)
+        val actions = root.legalActions()
         if (actions.isEmpty()) return 0
         val bq = params(diff, bias)
-        val ply = pos.undone.size
         val rnd = java.util.Random(
-            (BanqiXQ.blindHash(pos.b, pos.turn).toLong() * 100003L) + diff * 131L + (bias * 1000).toLong()
+            (BanqiXQ.blindHash(root.b, root.turn).toLong() * 100003L) + diff * 131L + (bias * 1000).toLong()
         )
         val deadline = System.currentTimeMillis() + bq.timeMs
 
-        /** Giá trị của 1 nước THẬT: áp nước, lấy trung bình ID qua các mẫu quân úp */
+        /** Giá trị của 1 nước THẬT: áp nước lên bản sao, lấy trung bình ID qua các mẫu quân úp */
         fun valueOf(m: Int, depth: Int, samples: Int, dl: Long): Int {
             var sum = 0; var n = 0
-            pos.make(m)
+            root.make(m)
             try {
                 for (k in 1..samples) {
-                    val s = sample(pos, rnd)
+                    val s = sample(root, rnd)
                     val search = Search((dl - System.currentTimeMillis()).toInt().coerceAtLeast(150))
                     val v = try { search.idValue(s, depth) } catch (e: TimeUp) { evalSide(s) }
                     sum += v; n++
                     if (System.currentTimeMillis() > dl) break
                 }
             } finally {
-                pos.undoOne() // tuyệt đối hoàn tác, kể cả khi có exception
+                root.undoOne() // tuyệt đối hoàn tác, kể cả khi có exception
             }
-            return if (n > 0) sum / n else quickHeur(pos, m)
+            return if (n > 0) sum / n else quickHeur(root, m)
         }
 
         // MỞ CỜ ĐA DẠNG: nước đầu của máy chọn ngẫu nhiên trong 5 nước tốt nhất
@@ -279,7 +288,7 @@ object BanqiAI {
         for (m in actions) {
             val remain = pass1Dl - System.currentTimeMillis()
             scored.add(m to if (remain >= 150) valueOf(m, pass1Depth, 1, System.currentTimeMillis() + remain)
-                           else quickHeur(pos, m))
+                           else quickHeur(root, m))
         }
         scored.sortByDescending { it.second }
 

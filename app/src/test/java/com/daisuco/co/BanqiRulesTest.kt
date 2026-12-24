@@ -1,5 +1,6 @@
 package com.daisuco.co
 
+import com.daisuco.co.adapt.Strength
 import com.daisuco.co.engine.banqi.BanqiC
 import com.daisuco.co.engine.banqi.BanqiMV
 import com.daisuco.co.engine.banqi.BanqiXQ
@@ -335,6 +336,46 @@ class BanqiRulesTest {
         val ms = System.currentTimeMillis() - t0
         assertTrue(m != 0)
         assertTrue("Đại sư suy nghĩ quá lâu: $ms ms", ms < 8000)
+    }
+
+    @Test
+    fun aiNeverTouchesRealBoardWhileThinking() {
+        // BẤT BIẾN số 3: trong lúc máy nghĩ, bàn THẬT phải đứng im TỪNG KHOẢNH KHẮC.
+        // Luồng AI chạy nền song song với luồng vẽ: nếu AI mượn bàn thật để make/undo
+        // thì mỗi lần bàn vẽ lại sẽ hiện lẫn nước máy ĐANG CÂN NHẮC → quân nhảy lung tung.
+        // Test chỉ bắt được nếu đọc bàn LIÊN TỤC trong lúc máy nghĩ (không phải trước/sau).
+        for (diff in intArrayOf(Strength.TAP_SU, Strength.DAI_SU)) {
+            val p = fresh(turn = XqC.RED)
+            val rnd = java.util.Random(11)
+            repeat(6) {
+                val acts = p.legalActions()
+                if (acts.isNotEmpty()) p.make(acts[rnd.nextInt(acts.size)])
+            }
+            val before = p.b.toList() to p.turn
+            val undoneBefore = p.undone.size
+            val violations = java.util.concurrent.atomic.AtomicInteger()
+            val reads = java.util.concurrent.atomic.AtomicLong()
+            val stop = java.util.concurrent.atomic.AtomicBoolean()
+            val ready = java.util.concurrent.atomic.AtomicBoolean()
+            val ui = Thread { // mô phỏng luồng UI liên tục "vẽ" bàn trong lúc máy nghĩ
+                while (!stop.get()) {
+                    reads.incrementAndGet()
+                    ready.set(true)
+                    if (p.b.toList() != before.first || p.turn != before.second || p.undone.size != undoneBefore)
+                        violations.incrementAndGet()
+                }
+            }
+            ui.start()
+            while (!ready.get()) Thread.yield() // đợi luồng "UI" chạy thật rồi mới cho máy nghĩ
+            val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, p.turn, diff, 0f)
+            stop.set(true); ui.join()
+            assertTrue("Cấp $diff: luồng UI phải đọc được bàn trong lúc máy nghĩ", reads.get() > 100)
+            assertEquals("Cấp $diff: máy nghĩ mà bàn thật lại đổi (${violations.get()}/${reads.get()} lần đọc) → vẽ ra quân nhảy sai ô",
+                0, violations.get())
+            assertEquals(before, p.b.toList() to p.turn)
+            assertEquals(undoneBefore, p.undone.size)
+            assertTrue(m != 0 && m in p.legalActions())
+        }
     }
 
     @Test

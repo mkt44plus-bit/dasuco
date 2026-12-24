@@ -110,8 +110,14 @@ class BanqiController(
     /** Nhịp suy nghĩ tối thiểu ~5s/nước để người chơi có thời gian phân tích thế cờ */
     private val MIN_THINK_MS = 5000L
 
+    /** Ván này đã bị bỏ (Ván mới / rời màn chơi): mọi việc máy còn treo phải chết,
+     *  kể cả luồng AI đang tính dở — nếu không, nó tính xong sẽ post NỘI DUNG MỚI
+     *  (không bị removeCallbacks chặn) rồi đi quân lên bàn ván MỚI qua chung listener */
+    @Volatile private var cancelled = false
+
     /** Hủy mọi việc máy còn treo (gọi trước khi tạo ván mới) */
     fun cancelPending() {
+        cancelled = true
         main.removeCallbacksAndMessages(null)
     }
 
@@ -145,7 +151,9 @@ class BanqiController(
                 android.util.Log.e("BanqiCtl", "AI error", e)
                 CrashLog.log(e)
             }
+            if (cancelled) return@Thread // ván đã bị hủy trong lúc tính: bỏ kết quả
             main.post {
+                if (cancelled) return@post
                 if (gameOver) {
                     thinking = false
                     listener.onAiThinking(false)
@@ -154,16 +162,27 @@ class BanqiController(
                 // Giữ nhịp: máy luôn "suy nghĩ" đủ ~5s rồi mới đi
                 val wait = (MIN_THINK_MS - (System.currentTimeMillis() - t0)).coerceAtLeast(0L)
                 main.postDelayed({
+                    if (cancelled) return@postDelayed
                     thinking = false
                     listener.onAiThinking(false)
                     if (gameOver) return@postDelayed
-                    if (mv != null) {
+                    // Hàng rào cuối trước khi đổi bàn thật: nước máy chọn phải còn nằm trong
+                    // danh sách hợp lệ của bàn HIỆN TẠI. Lệch thì đi 1 nước hợp lệ ngẫu nhiên —
+                    // tuyệt đối không áp nước ngoài luật (quân nhảy sai ô), cũng không đứng máy
+                    val legal = pos.legalActions()
+                    val got = mv
+                    val chosen = when {
+                        got == null -> null            // AI lỗi: để nhịp thử lại bên dưới
+                        got in legal -> got
+                        else -> legal.randomOrNull()
+                    }
+                    if (chosen != null) {
                         aiRetries = 0
-                        try { applyAction(mv!!, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
+                        try { applyAction(chosen, byPlayer = false) } catch (e: Throwable) { CrashLog.log(e) }
                     } else if (pos.turn != playerColor && aiRetries < 5) {
                         // AI lỗi: gọi lại vài nhịp — tuyệt đối không đứng máy
                         aiRetries++
-                        main.postDelayed({ if (!gameOver && !thinking && pos.turn != playerColor) scheduleAi() }, 250)
+                        main.postDelayed({ if (!cancelled && !gameOver && !thinking && pos.turn != playerColor) scheduleAi() }, 250)
                     }
                 }, wait)
             }

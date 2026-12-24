@@ -251,5 +251,8 @@ class BanqiGameActivity : Activity(), BanqiController.Listener {
         home.setOnClickListener { finish() }
     }
 
-    override fun onDestroy() { super.onDestroy(); main.removeCallbacksAndMessages(null) }
+    override fun onDestroy() {
+        controller?.cancelPending() // luồng AI đang tính dở không được bắn ngược vào màn đã đóng
+        super.onDestroy(); main.removeCallbacksAndMessages(null)
+    }
 }
