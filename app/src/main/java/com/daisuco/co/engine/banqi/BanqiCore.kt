@@ -258,7 +258,9 @@ class BanqiXQ {
 
     /** Các nước hợp lệ cho lượt `turn` — ĐÃ LỌC nước để tướng không bị chiếu:
      *  • Quân úp: ĐI MÙ theo luật ô danh nghĩa (đến nơi hóa kiếp)
-     *  • Quân ngửa: đi/ăn theo loại thật */
+     *  • Quân ngửa: đi/ăn theo loại thật
+     *  Lọc chiếu diễn ra trên BẢN SAO — bàn thật không bao giờ bị xê dịch
+     *  (an toàn khi AI thread và UI thread cùng gọi). */
     fun legalActions(): ArrayList<Int> {
         val out = ArrayList<Int>()
         val me = turn
@@ -272,12 +274,14 @@ class BanqiXQ {
                 for (t in genPieceMoves(s)) out.add(BanqiMV.mv(s, t))
             }
         }
+        val probe = BanqiXQ()
+        probe.restore(copyBoard(), turn)
         val it = out.iterator()
         while (it.hasNext()) {
             val m = it.next()
-            make(m)
-            val bad = inCheck(me)
-            undoOne()
+            probe.make(m)
+            val bad = probe.inCheck(me)
+            probe.undoOne()
             if (bad) it.remove()
         }
         return out

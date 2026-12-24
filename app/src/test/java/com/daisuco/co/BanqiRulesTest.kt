@@ -233,6 +233,95 @@ class BanqiRulesTest {
     }
 
     @Test
+    fun legalActionsDoesNotMutatePosition() {
+        // BẤT BIẾN số 1: gọi legalActions bao nhiêu lần thì bàn + lượt + stack
+        // hoàn tác phải GIỐNG HẾT NHAU từng bit (chống mất quân do mutate rò rỉ)
+        val p = fresh(turn = XqC.RED)
+        repeat(3) {
+            val acts = p.legalActions()
+            assertTrue(acts.isNotEmpty())
+            val before = p.b.toList() to p.turn
+            val undoneBefore = p.undone.size
+            p.legalActions()
+            p.legalActions()
+            assertEquals(before, p.b.toList() to p.turn)
+            assertEquals(undoneBefore, p.undone.size)
+            assertEquals(acts, p.legalActions())
+        }
+    }
+
+    @Test
+    fun makeUndoRoundTripRestoresExactly() {
+        val rnd = java.util.Random(42)
+        val p = fresh(turn = XqC.RED)
+        var moves = 0
+        for (i in 0 until 60) {
+            val acts = p.legalActions()
+            if (acts.isEmpty()) break
+            val before = p.b.toList() to p.turn
+            val m = acts[rnd.nextInt(acts.size)]
+            val captured = p.make(m)
+            val afterBoard = p.b.toList(); val afterTurn = p.turn
+            assertTrue(p.undoOne())
+            assertEquals("Nước $i: make/undo phải khôi phục TỪNG BIT", before, p.b.toList() to p.turn)
+            // đi lại nước đó rồi kiểm tra state giữa chừng khớp lần trước
+            val captured2 = p.make(m)
+            assertEquals(captured, captured2)
+            assertEquals(afterBoard, p.b.toList())
+            assertEquals(afterTurn, p.turn)
+            assertTrue(p.undoOne())
+            assertEquals(before, p.b.toList() to p.turn)
+            moves++
+        }
+        assertTrue("Cần ít nhất 10 nước để test có ý nghĩa", moves >= 10)
+    }
+
+    @Test
+    fun piecesNeverVanishDuringRandomPlay() {
+        // BẤT BIẾN số 2: tổng số quân trên bàn = 32 - số quân đã bị ăn, tại
+        // MỌI thời điểm — nếu có bất kỳ con đường nào làm mất quân thì fail
+        val rnd = java.util.Random(777)
+        for (game in 0 until 20) {
+            val p = BanqiXQ.fresh()
+            var capturedCount = 0
+            var actions = 0
+            while (actions < 300) {
+                var onBoard = 0
+                for (s in 0 until 90) if (p.b[s] != 0) onBoard++
+                assertEquals("Ván $game nước $actions: mất quân! (còn $onBoard, đã ăn $capturedCount)",
+                    32 - capturedCount, onBoard)
+                val acts = p.legalActions()
+                if (acts.isEmpty()) break
+                val m = acts[rnd.nextInt(acts.size)]
+                val captured = p.make(m)
+                if (captured != 0) capturedCount++
+                if (captured != 0 && XqC.typeOf(captured) == XqC.K) break
+                actions++
+            }
+        }
+    }
+
+    @Test
+    fun aiNeverEmitsIllegalMove() {
+        // AI (cả Tập sự lẫn Đại sư) bắt buộc trả về nước nằm trong legalActions
+        val rnd = java.util.Random(555)
+        for (game in 0 until 6) {
+            val p = BanqiXQ.fresh()
+            var actions = 0
+            while (actions < 60) {
+                val acts = p.legalActions()
+                if (acts.isEmpty()) break
+                val me = p.turn
+                val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, me, game % 2, 0f)
+                assertTrue("Ván $game: AI ra nước KHÔNG hợp lệ ($m)", m in acts)
+                val captured = p.make(m)
+                if (captured != 0 && XqC.typeOf(captured) == XqC.K) break
+                actions++
+            }
+        }
+    }
+
+    @Test
     fun daiSuAiRespondsWithinBudget() {
         // Ván giữa career: chơi 6 nước random rồi đo thời gian AI Đại sư suy nghĩ
         val p = fresh(turn = XqC.RED)
