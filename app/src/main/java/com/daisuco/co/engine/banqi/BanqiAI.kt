@@ -24,20 +24,20 @@ object BanqiAI {
 
     /** Sức mạnh riêng cờ úp suy từ strength s (0..9):
      *  Tập sự   ~1.5 → sâu 2-3 tầng, 1 mẫu, blunder cao (người thắng ~50%)
-     *  Đại sư   ~6.5 → sâu tới 11 tầng, blunder ~0 (người chơi khó thắng) */
+     *  Đại sư   MAX: sâu tới 12 tầng, 3 mẫu xáo, suy ~6s/nước, blunder = 0 */
     fun params(diff: Int, bias: Float): BQ {
         val s = (Strength.base(diff) + bias.coerceIn(-Strength.biasRange(diff), Strength.biasRange(diff)))
             .coerceIn(0.0, Strength.MAX_S)
-        val depth = if (diff == Strength.DAI_SU) (1 + s * 1.5).toInt().coerceIn(7, 11)
+        val depth = if (diff == Strength.DAI_SU) (1 + s * 1.6).toInt().coerceIn(8, 12)
                     else (1 + s * 1.15).toInt().coerceIn(2, 3)
-        val samples = if (depth <= 3) 1 else 2
+        val samples = if (depth <= 3) 1 else if (diff == Strength.DAI_SU) 3 else 2
         val timeMs = when {
-            depth >= 9 -> 5000
-            depth >= 7 -> 4200
+            depth >= 10 -> 6000
+            depth >= 7 -> 5000
             else -> 500
         }
-        // Đại sư gần như không cố tình sai (blunder kéo mạnh về 0)
-        val blunder = Strength.compute(diff, bias).blunder * if (diff == Strength.DAI_SU) 0.3 else 1.0
+        // Đại sư: KHÔNG cố tình sai sót (blunder = 0); Tập sự giữ blunder tự nhiên
+        val blunder = if (diff == Strength.DAI_SU) 0.0 else Strength.compute(diff, bias).blunder
         return BQ(depth, samples, timeMs, blunder)
     }
 
@@ -64,6 +64,10 @@ object BanqiAI {
             if (t == XqC.P) { // tốt qua sông đi ngang được → tiến càng xa càng đáng giá
                 val adv = if (BanqiC.colorOf(pc) == XqC.RED) 4 - XqC.row(s) else XqC.row(s) - 5
                 if (adv >= 0) bonus += 25 + adv * 8
+            }
+            if (t == XqC.R || t == XqC.C) { // xe/pháo áp sát nửa sân đối phương càng active
+                val enemyHalf = if (BanqiC.colorOf(pc) == XqC.RED) XqC.row(s) <= 4 else XqC.row(s) >= 5
+                if (enemyHalf) bonus += 12
             }
             v += sign * (VALUE[t] + bonus)
         }
@@ -309,8 +313,8 @@ object BanqiAI {
             return top[rnd.nextInt(top.size)]
         }
 
-        // PHA 1 — sơ khảo toàn bộ nước thật, depth nhẹ
-        val pass1Depth = minOf(4, bq.depth)
+        // PHA 1 — sơ khảo toàn bộ nước thật, depth nhẹ (xếp hạng để pha 2 soi sâu)
+        val pass1Depth = minOf(5, bq.depth)
         val pass1Dl = minOf(deadline, System.currentTimeMillis() + bq.timeMs * 35 / 100)
         val scored = ArrayList<Pair<Int, Int>>()
         for (m in actions) {
