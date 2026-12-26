@@ -379,6 +379,28 @@ class BanqiRulesTest {
     }
 
     @Test
+    fun aiFindsTwoMoveForkWinningTheRook() {
+        // Chiếu mã + ăn Xe — bắt BUỘC phải LOOKAHEAD 2 nước:
+        //   Mã đỏ (2,4)→(1,6) KIỂM TIẾNG Tướng đen (0,4). Chiếu mã không chặn được,
+        //   Xe đen không tới được (1,6), Tướng đen buộc phải chạy → Mã ăn Xe ở (3,5).
+        // Bộ tìm kiếm sai (lẫn ô đích với mã nước) dịch quân bừa nên không thể thấy
+        // chuỗi 2 nước này — đây là phép thử phân biệt AI "mờ" với AI thật sự tính.
+        val p = pos({ t ->
+            t.b[4]  = open(XqC.K, XqC.BLACK)   // Tướng đen (0,4)
+            t.b[32] = open(XqC.R, XqC.BLACK)   // Xe đen (3,5) — mồi
+            t.b[84] = open(XqC.K, XqC.RED)     // Tướng đỏ (9,3) — khác cột, không lộ tướng
+            t.b[22] = open(XqC.H, XqC.RED)     // Mã đỏ (2,4)
+        }, turn = XqC.RED)
+        p.undone.add(p.copyBoard() to p.turn)  // đẩy ply > 1 để bỏ nhánh khai cuộc random
+        p.undone.add(p.copyBoard() to p.turn)
+        // bias 0.5 → blunder = 0: cô lập CHẤT LƯỢNG TÌM KIẾM (không để nước cố tình
+        // sai ngẫu nhiên che mất), kiểm tra đúng năng lực tính toán của bộ negamax
+        val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.RED, Strength.DAI_SU, 0.5f)
+        assertEquals("Đại sư phải tìm ra mã (2,4)→(1,6) chiếu + ăn Xe",
+            BanqiMV.mv(22, 15), m)
+    }
+
+    @Test
     fun aiReturnsLegalActionAndDoesNotPeek() {
         val p = fresh(turn = XqC.RED)
         val m = com.daisuco.co.engine.banqi.BanqiAI.bestMove(p, XqC.RED, 0, 0f)
